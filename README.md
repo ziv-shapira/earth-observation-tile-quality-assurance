@@ -73,7 +73,7 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 **All the rules except R9,** on four real tiles from one area, gave one `PASS`, two `WARN` and one `FAIL`, with no false stripe alarms. The first run showed that the missing-pixel limit was too strict for Landsat, so Landsat now has its own. See the [pictures and findings](docs/real-tiles.md).
 
-**R9, the seasonal check,** ran on six real tiles from three areas: a dry area, French farmland and Italian farmland. All passed, with 3 to 8% of the vegetated land flagged. Only the Italian tile was new to the final version of the rule. See the [seasonal results](docs/season.md).
+**R9, the seasonal check,** ran on six real tiles from three areas: a dry area, French farmland and Italian farmland. All passed, with 3 to 8% of the vegetated land flagged. Only the Italian tile was new to the final version of the rule. It was also tried on [planted damage](docs/season.md#planted-damage). See the [seasonal results](docs/season.md).
 
 ## Accuracy on simulated tiles
 
@@ -108,7 +108,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - **The thresholds are starting proposals.** They are not calibrated on labelled tiles, so there is no real-world accuracy figure yet.
 - R6 trusts the cloud mask that comes with HLS, so it inherits that mask's mistakes. Its bits follow [NASA's HLS tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
-- **R9 has not been tested on a tile known to be bad.** It ignores changes smaller than about 90 m, and its 10% limit is still a guess.
+- **R9 only notices large damage.** In copies of two real tiles, it warned when severe planted damage covered 10 to 20% of the land, but never at 5%. It misses most mild loss and anything smaller than about 90 m. Its 10% limit is still a guess.
 - Percentages cover the whole tile, not an area of interest.
 
 ## Related tools

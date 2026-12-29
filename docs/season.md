@@ -48,9 +48,36 @@ In all three pictures, green is greener than in the earlier years, brown is less
 - **Five of the six tiles have 3 to 5% flagged.** Nothing is known to be wrong with them.
 - **The 2024 tile stands out, but passes.** Its vegetation loss was concentrated in a few places. The cause was not looked into. A lower limit would send it to a person, but six tiles are too few to choose one.
 
-R9 has not been tested on a tile known to be bad, so these results say little about what it would catch.
+## Planted damage
+
+The tiles above have no known faults, so they cannot show what R9 catches. For that, damage of known size was planted in copies of the 2026 French and Italian tiles. The kinds, sizes and rule were fixed before the first result.
+
+The table counts how often R9 gave `WARN`. Each size was tried eight times: on each tile, one round patch in three random places, and once as scattered 300 m squares. Sizes are shares of the clear land.
+
+| Damage | 5% | 10% | 20% | 30% | 50% | Noticed when everywhere |
+| --- | --- | --- | --- | --- | --- | --- |
+| Stripped bare (greenness 0.1) | 0 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 90–94% |
+| Half the greenness lost | 0 of 8 | 5 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 68–71% |
+| A quarter of the greenness lost | 0 of 8 | 1 of 8 | 3 of 8 | 6 of 8 | 8 of 8 | 32–38% |
+| Unusually green (greenness 0.9) | 0 of 8 | 2 of 8 | 8 of 8 | 8 of 8 | 8 of 8 | 51–56% |
+
+The last column is the share of the damaged land that R9 flagged when all clear land was damaged. All of those cases gave `WARN`.
+
+- **Severe damage warns from 10 to 20% of the land.** Damage to 5% never did, whatever its kind.
+- **Mild loss is mostly missed.** When a quarter of the greenness is lost, only about a third of the damaged land is flagged. The rest stays inside its usual range, because crops change from year to year.
+- **Small scattered damage is not seen.** Specks of 2 x 2 pixels stripped bare over 25% of the land still passed. They also break up real patches, so the flagged share went down, from 5.1% to 2.9% in France.
+- **Ordinary change helps reach the limit.** Undamaged, the two copies were already at 5.1% and 3.1%. A tile with less natural change needs more damage before it warns.
+
+This is simulated damage in real tiles: only greenness changes, with sharp edges. Land at 0.1 is barer than many harvested fields, so the first row is an easy case. To save memory, the test used the central quarter of each tile (55 km wide), so its undamaged figures differ from those above.
 
 ## Repeat it
+
+For the planted damage, with the tiles listed below in `data\france` and `data\italy`:
+
+```powershell
+.venv\Scripts\python scripts\season_damage.py data\france 2026189 out\damage
+.venv\Scripts\python scripts\season_damage.py data\italy 2026179 out\damage
+```
 
 For the dry area in 2026:
 
