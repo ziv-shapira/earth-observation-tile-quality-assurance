@@ -17,6 +17,10 @@ python -m venv .venv
 
 The sample is synthetic. Four of its six tiles are bad on purpose, so the last command exits with code 1.
 
+For two full-size simulated tiles, one S30 and one L30, run `eoqa simulate data\simulated` and check that folder the same way. Expect `PASS` for S30 and `WARN` for L30, which has an empty corner.
+
+To test real tiles, run `scripts\fetch_tiles.py`. It needs a free NASA Earthdata token.
+
 ## Output
 
 | Path | Content |

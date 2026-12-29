@@ -12,7 +12,14 @@ from eoqa.cli import main
 from eoqa.granule import utm_zone
 from eoqa.policy import PolicyError, load_policy
 from eoqa.rules import FAIL, NOT_RUN, PASS, WARN, Check, decide
-from eoqa.synth import BANDS, granule_id, write_granule, write_sample_batch
+from eoqa.synth import (
+    BANDS,
+    L30_BANDS,
+    granule_id,
+    write_granule,
+    write_sample_batch,
+    write_simulated_tiles,
+)
 
 POLICY = Path(__file__).parents[1] / "policies" / "default.toml"
 GID = granule_id()
@@ -230,4 +237,16 @@ def test_invalid_policy_is_refused(tmp_path, old, new):
 
 
 def test_default_policy_matches_the_sample_bands():
-    assert load_policy(POLICY).product.required_bands["S30"] == BANDS
+    assert load_policy(POLICY).product.required_bands == {"S30": BANDS, "L30": L30_BANDS}
+
+
+def test_simulated_tiles_of_both_products(tmp_path):
+    write_simulated_tiles(tmp_path / "in", size=360)
+    run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+    got = {}
+    for path in (tmp_path / "out" / "records").iterdir():
+        record = json.loads(path.read_text("utf-8"))
+        measured = {c["rule"]: c.get("measured_pct") for c in record["checks"]}
+        got[path.name[4:7]] = (record["status"], record["reasons"], measured["R3"])
+    assert got["S30"] == (PASS, [], pytest.approx(1, abs=0.1))
+    assert got["L30"] == (WARN, ["R3"], pytest.approx(14, abs=0.1))

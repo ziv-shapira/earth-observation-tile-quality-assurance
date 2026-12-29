@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .batch import BatchError, run_batch
 from .policy import PolicyError, load_policy
-from .synth import write_sample_batch
+from .synth import write_sample_batch, write_simulated_tiles
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -18,11 +18,17 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--out", type=Path, required=True, help="new or empty folder")
     sample = commands.add_parser("sample", help="write a small synthetic batch")
     sample.add_argument("folder", type=Path)
+    simulate = commands.add_parser("simulate", help="write two full-size simulated tiles")
+    simulate.add_argument("folder", type=Path)
     args = parser.parse_args(argv)
 
     if args.command == "sample":
         write_sample_batch(args.folder)
         print(f"Wrote 6 synthetic granules to {args.folder}")
+        return 0
+    if args.command == "simulate":
+        write_simulated_tiles(args.folder)
+        print(f"Wrote one simulated S30 tile and one simulated L30 tile to {args.folder}")
         return 0
 
     try:
