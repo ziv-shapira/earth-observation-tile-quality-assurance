@@ -149,9 +149,7 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
             "status": status,
             "score": tile.score,
             "reasons": reasons,
-            "checks": [
-                {k: v for k, v in asdict(c).items() if v is not None} for c in checks
-            ],
+            "checks": [{k: v for k, v in asdict(c).items() if v is not None} for c in checks],
             "mask": f"masks/{tile.name}_reasons.tif" if has_mask else None,
             "mask_bits": MASK_BITS if has_mask else None,
             "provenance": {
