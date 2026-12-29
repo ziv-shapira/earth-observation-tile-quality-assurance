@@ -31,13 +31,15 @@ Then open `out\sample\report.html`. Four of the six sample tiles are bad on purp
 | --- | --- | --- | --- | --- |
 | R1 | Layers present, readable, right type and product version | | | |
 | R2 | UTM zone matches the tile ID, 30 m grid, all layers aligned | | | |
-| R3 | Missing pixels | 5% | 30% | All pixels |
+| R3 | Missing pixels | 5% | 30%, or 90% for Landsat | All pixels |
 | R4 | Impossible reflectance | 0.1% | 1% | Clear pixels |
 | R5 | Saturated pixels | 0.5% | 5% | Non-missing pixels |
 | R6 | Cloud and cloud shadow | 20% | 60% | Non-missing pixels |
 | R7 | Duplicates within the batch | | | |
 | R10 | Stripes: bands of 1 to 5 rows or columns brighter or darker than the land on both sides | 2% | Never | Rows or columns |
 | R11 | Zeros in every band, not marked as missing | 0.1% | 5% | All pixels |
+
+Landsat's path often covers only part of a tile, so its partly covered tiles go to a person, and only nearly empty ones are blocked.
 
 The most severe result sets the verdict. The limits live in [`policies/default.toml`](policies/default.toml).
 
@@ -56,7 +58,7 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 ## On real tiles
 
-A first run on four real tiles gave one `PASS`, one `WARN` and two `FAIL`, with no false stripe alarms. It also suggests that the missing-pixel limit is too strict for Landsat. See the [pictures and findings](docs/real-tiles.md).
+Four real tiles gave one `PASS`, two `WARN` and one `FAIL`, with no false stripe alarms. The first run showed that the missing-pixel limit was too strict for Landsat, so Landsat now has its own. See the [pictures and findings](docs/real-tiles.md).
 
 ## Accuracy on simulated tiles
 
