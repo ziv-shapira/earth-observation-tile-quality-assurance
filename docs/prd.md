@@ -49,6 +49,8 @@ P0 is needed for the first usable release, P1 for the pilot.
 | F11 | API and webhook | P1 | A customer pipeline stops on a failed batch |
 | F12 | Limit checks to an area of interest | P1 | Percentages count only pixels inside the area |
 
+The CLI also has a `demo` command, which checks simulated tiles and opens the report. It uses the built-in policy, and so does `check` unless another is given.
+
 ## Quality rules
 
 The most severe rule result sets the tile’s status. All thresholds are starting proposals, set in the policy file and calibrated on labelled tiles.

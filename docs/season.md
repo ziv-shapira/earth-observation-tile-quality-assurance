@@ -84,7 +84,7 @@ For the dry area in 2026:
 ```powershell
 .venv\Scripts\python scripts\fetch_tiles.py
 .venv\Scripts\python scripts\fetch_tiles.py --earlier
-.venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\season --baseline data\earlier
+.venv\Scripts\eoqa check data\real --out out\season --baseline data\earlier
 ```
 
 The downloads are about 1.1 GB together and need no account. The results above came from running R9 alone, and the script does not download the French and Italian tiles. For those, only the red, near-infrared and `Fmask` files were used:

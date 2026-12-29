@@ -26,7 +26,7 @@ Four tiles are far too few for an accuracy figure, and nobody has labelled them 
 
 ```powershell
 .venv\Scripts\python scripts\fetch_tiles.py
-.venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\real
+.venv\Scripts\eoqa check data\real --out out\real
 ```
 
 The download is about 560 MB and needs no account. The output folder must be new or empty.
