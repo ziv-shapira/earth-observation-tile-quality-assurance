@@ -1,5 +1,5 @@
 # Starting proposals. Calibrate on labelled tiles before relying on them.
-version = "default-3"
+version = "default-4"
 
 # A listed rule that cannot run makes the tile at least WARN.
 required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11"]
@@ -26,9 +26,15 @@ cloud_bits = [1]
 shadow_bits = [3]
 
 # Percentages: R3 of all pixels, R5 and R6 of non-missing pixels, R4 of clear pixels.
-[rules.R3]
+[rules.R3.S30]
 warn_pct = 5.0
 fail_pct = 30.0
+
+# Landsat's path often covers only part of a tile. What it did cover can still be good, so
+# a person decides, and only nearly empty tiles are blocked.
+[rules.R3.L30]
+warn_pct = 5.0
+fail_pct = 90.0
 
 [rules.R4]
 warn_pct = 0.1
