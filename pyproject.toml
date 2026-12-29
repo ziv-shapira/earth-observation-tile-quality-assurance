@@ -21,6 +21,9 @@ eoqa = "eoqa.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+eoqa = ["policies/*.toml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
