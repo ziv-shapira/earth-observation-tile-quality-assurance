@@ -1,0 +1,89 @@
+# Starting proposals. Calibrate on labelled tiles before relying on them.
+version = "default-8"
+
+# A listed rule that cannot run makes the tile at least WARN.
+required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11", "R12"]
+
+[product]
+supported_versions = ["2.0"]
+resolution_m = 30.0
+fill_value = -9999
+saturated_value = 12000
+scale = 0.0001
+# Missing optional layers give WARN. Use [] if you do not download the angles.
+optional_layers = ["SZA", "SAA", "VZA", "VAA"]
+
+[product.required_bands]
+S30 = ["B02", "B03", "B04", "B8A", "B11", "B12"]
+L30 = ["B02", "B03", "B04", "B05", "B06", "B07"]
+
+# Bit 0 is the least significant. Source: NASA's HLS v2.0 tutorial, section 4.2:
+# https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb
+# Bit 2 (next to cloud or shadow) is not counted as cloud here.
+[product.fmask]
+fill_value = 255
+cloud_bits = [1]
+shadow_bits = [3]
+water_bits = [5]
+
+# Percentages: R3 of all pixels, R5 and R6 of non-missing pixels, R4 of clear pixels.
+[rules.R3.S30]
+warn_pct = 5.0
+fail_pct = 30.0
+
+# Landsat's path often covers only part of a tile. What it did cover can still be good, so
+# a person decides, and only nearly empty tiles are blocked.
+[rules.R3.L30]
+warn_pct = 5.0
+fail_pct = 90.0
+
+[rules.R4]
+warn_pct = 0.1
+fail_pct = 1.0
+min_reflectance = -0.01
+max_reflectance = 1.0
+
+[rules.R5]
+warn_pct = 0.5
+fail_pct = 5.0
+
+[rules.R6]
+warn_pct = 20.0
+fail_pct = 60.0
+
+# How far the image has moved against earlier tiles of the same place, in pixels of 30 m. Needs at
+# least min_tiles earlier tiles, from any year. Runs only with --baseline, so it is not in
+# required_rules.
+[rules.R8]
+warn_px = 0.5
+fail_px = 1.0
+min_tiles = 3
+
+# Percentage of vegetated land whose greenness (NDVI) is more than margin outside the range seen
+# within window_days of the same date in at least min_years earlier years. Never fails a tile
+# alone. Runs only with --baseline, so it is not in required_rules. Land is vegetated if its
+# greenness reaches min_greenness in this tile or in an earlier one, so burnt land still counts.
+[rules.R9]
+warn_pct = 10.0
+margin = 0.1
+min_greenness = 0.3
+window_days = 20
+min_years = 3
+
+# Percentage of rows or columns in bands of 1 to max_width lines that are at least min_contrast
+# brighter or darker than the land on both sides. Never fails a tile alone.
+[rules.R10]
+warn_pct = 2.0
+min_contrast = 0.05
+max_width = 5
+
+# Pixels that are exactly 0 in every band but not marked as missing, of all pixels.
+[rules.R11]
+warn_pct = 0.1
+fail_pct = 5.0
+
+# Pixels that are exactly 0 in some bands but not in all, of all pixels. Only solid patches of at
+# least 3 x 3 pixels count, because single zeros are normal over dark water.
+[rules.R12]
+warn_pct = 0.1
+fail_pct = 5.0

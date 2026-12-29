@@ -5,7 +5,8 @@ import tomllib
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R9", "R10", "R11", "R12")
+DEFAULT_POLICY = Path(__file__).parent / "policies" / "default.toml"
+RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12")
 PRODUCTS = ("S30", "L30")
 
 
@@ -62,6 +63,13 @@ class Product:
 
 
 @dataclass(frozen=True)
+class ShiftLimits:
+    warn_px: float
+    fail_px: float
+    min_tiles: int
+
+
+@dataclass(frozen=True)
 class Policy:
     version: str
     sha256: str
@@ -71,6 +79,7 @@ class Policy:
     r4: RangeLimits
     r5: Limits
     r6: Limits
+    r8: ShiftLimits
     r9: SeasonLimits
     r10: StripeLimits
     r11: Limits
@@ -120,6 +129,20 @@ def _limits(cls, table, where):
         raise PolicyError(f"{where}: need 0 <= warn_pct <= fail_pct <= 100")
     if isinstance(limits, RangeLimits) and limits.min_reflectance >= limits.max_reflectance:
         raise PolicyError(f"{where}: min_reflectance must be below max_reflectance")
+    return limits
+
+
+def _shift_limits(table, where):
+    _expect_keys(table, [f.name for f in fields(ShiftLimits)], where)
+    limits = ShiftLimits(
+        warn_px=float(_number(table["warn_px"], f"{where}.warn_px")),
+        fail_px=float(_number(table["fail_px"], f"{where}.fail_px")),
+        min_tiles=_integer(table["min_tiles"], f"{where}.min_tiles"),
+    )
+    if not 0 <= limits.warn_px <= limits.fail_px:
+        raise PolicyError(f"{where}: need 0 <= warn_px <= fail_px")
+    if not 1 <= limits.min_tiles <= 5:
+        raise PolicyError(f"{where}: min_tiles must be from 1 to 5")
     return limits
 
 
@@ -194,7 +217,7 @@ def load_policy(path: Path) -> Policy:
     if unknown := set(required) - set(RULES):
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
-    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R9", "R10", "R11", "R12"], "rules")
+    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R8", "R9", "R10", "R11", "R12"], "rules")
     _expect_keys(rules["R3"], PRODUCTS, "rules.R3")
     return Policy(
         version=data["version"],
@@ -205,6 +228,7 @@ def load_policy(path: Path) -> Policy:
         r4=_limits(RangeLimits, rules["R4"], "rules.R4"),
         r5=_limits(Limits, rules["R5"], "rules.R5"),
         r6=_limits(Limits, rules["R6"], "rules.R6"),
+        r8=_shift_limits(rules["R8"], "rules.R8"),
         r9=_season_limits(rules["R9"], "rules.R9"),
         r10=_stripe_limits(rules["R10"], "rules.R10"),
         r11=_limits(Limits, rules["R11"], "rules.R11"),

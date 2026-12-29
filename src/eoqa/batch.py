@@ -33,6 +33,7 @@ from .rules import (
     decide,
 )
 from .season import Baseline
+from .shift import check_shift
 
 
 class BatchError(RuntimeError):
@@ -81,7 +82,7 @@ def _inspect(
 ) -> _Tile:
     files, grids = check_files(granule, policy)
     grid = next(iter(grids.values()), None)
-    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in (*PIXEL_RULES, "R9")]
+    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in (*PIXEL_RULES, "R8", "R9")]
     if files.status == FAIL:
         return _Tile(granule, name, [files, Check("R2", NOT_RUN, "stopped by R1"), *skipped], grid)
     position = check_grid(granule, grids, policy)
@@ -89,16 +90,19 @@ def _inspect(
         return _Tile(granule, name, [files, position, *skipped], grid)
     try:
         result = check_pixels(granule, policy)
-        season, used = Check("R9", NOT_RUN, "no baseline was given"), []
+        shift, season = (Check(rule, NOT_RUN, "no baseline was given") for rule in ("R8", "R9"))
+        used = []
         if baseline:
-            season, unusual, used = baseline.check(granule, result.clear)
+            shift, used = check_shift(granule, baseline)
+            season, unusual, in_season = baseline.check(granule, result.clear)
+            used += [tile for tile in in_season if tile not in used]
             result.mask |= unusual.astype(np.uint8) << MASK_BITS["season"]
     except (RasterioError, OSError) as exc:
         files = Check("R1", FAIL, f"cannot read pixels: {exc}")
         return _Tile(granule, name, [files, position, *skipped], grid)
     mask_sha256 = _write_mask(mask_dir / f"{name}_reasons.tif", result, grid)
     return _Tile(
-        granule, name, [files, position, *result.checks, season], grid,
+        granule, name, [files, position, *result.checks, shift, season], grid,
         result.score, result.content_sha256, mask_sha256, used,
     )  # fmt: skip
 
@@ -122,7 +126,7 @@ def _write_json(path: Path, value: dict) -> None:
 def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = None) -> dict:
     """Check every granule under source. Returns the batch summary.
 
-    baseline is a folder of tiles from earlier years, for rule R9.
+    baseline is a folder of earlier tiles, for rules R8 and R9.
     """
     source, out = Path(source), Path(out)
     if not source.is_dir():

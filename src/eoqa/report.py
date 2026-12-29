@@ -27,6 +27,7 @@ RULE_NAMES = {
     "R5": "Saturated pixels",
     "R6": "Cloud and shadow",
     "R7": "Duplicates",
+    "R8": "Shift",
     "R9": "Season",
     "R10": "Stripes",
     "R11": "Unmarked gaps",
@@ -143,6 +144,9 @@ def _is_simulated(granule: Granule) -> bool:
 
 
 def _measured(check: dict) -> str:
+    if "measured_px" in check:
+        limits = f"review above {check['warn_px']:g}, block above {check['fail_px']:g}"
+        return f"{check['measured_px']:g} pixels, {check['detail']} ({limits})"
     if "measured_pct" not in check:
         return check["detail"]
     # Show enough digits that a value just over a limit does not look equal to it.

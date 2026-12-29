@@ -23,13 +23,13 @@ MIN_VEGETATED = 0.01  # with less of the land vegetated, a few fields would deci
 DAYS_PER_YEAR = 365.2425
 
 
-def _date(granule: Granule) -> datetime:
+def tile_date(granule: Granule) -> datetime:
     return datetime.strptime(granule.time, "%Y%jT%H%M%S")
 
 
 def years_before(tile: Granule, earlier: Granule, window_days: float) -> int | None:
     """How many years earlier, or None if it is not the same season of an earlier year."""
-    days = (_date(tile) - _date(earlier)).total_seconds() / 86400
+    days = (tile_date(tile) - tile_date(earlier)).total_seconds() / 86400
     years = round(days / DAYS_PER_YEAR)
     in_season = abs(days - years * DAYS_PER_YEAR) <= window_days
     return years if years >= 1 and in_season else None
@@ -70,7 +70,7 @@ class Baseline:
         ]  # fmt: skip
         self._hashes = {}
 
-    def _inputs(self, granule: Granule) -> dict:
+    def inputs(self, granule: Granule) -> dict:
         key = (granule.folder, granule.id)
         if key not in self._hashes:
             self._hashes[key] = {}
@@ -113,7 +113,7 @@ class Baseline:
                     ndvi, usable, earlier_grid = _greenness(earlier, self.policy)
                     if earlier_grid != grid:
                         continue
-                    inputs = self._inputs(earlier)
+                    inputs = self.inputs(earlier)
                 except (RasterioError, OSError, ValueError):
                     continue  # one bad file must not stop the batch; "used" shows what counted
                 np.minimum(low, ndvi, out=low, where=usable)

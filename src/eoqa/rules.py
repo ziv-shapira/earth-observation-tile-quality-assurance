@@ -1,6 +1,6 @@
 """Rules R1 to R7 and R10 to R12. Each returns a Check; none of them writes files.
 
-R9 is in season.py.
+R8 is in shift.py and R9 in season.py.
 """
 
 import hashlib
@@ -43,6 +43,9 @@ class Check:
     measured_pct: float | None = None
     warn_pct: float | None = None
     fail_pct: float | None = None
+    measured_px: float | None = None
+    warn_px: float | None = None
+    fail_px: float | None = None
 
 
 @dataclass
