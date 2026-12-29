@@ -30,4 +30,6 @@ Four tiles are far too few for an accuracy figure, and nobody has labelled them 
 
 The download is about 560 MB and needs no account. The output folder must be new or empty.
 
+The pictures contain modified Copernicus Sentinel data 2026.
+
 Data: NASA HLS v2.0, [HLSS30](https://doi.org/10.5067/HLS/HLSS30.002) and [HLSL30](https://doi.org/10.5067/HLS/HLSL30.002), from the copy on [Microsoft's Planetary Computer](https://planetarycomputer.microsoft.com/).

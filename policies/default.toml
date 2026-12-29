@@ -1,5 +1,5 @@
 # Starting proposals. Calibrate on labelled tiles before relying on them.
-version = "default-4"
+version = "default-5"
 
 # A listed rule that cannot run makes the tile at least WARN.
 required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11"]
@@ -24,6 +24,7 @@ L30 = ["B02", "B03", "B04", "B05", "B06", "B07"]
 fill_value = 255
 cloud_bits = [1]
 shadow_bits = [3]
+water_bits = [5]
 
 # Percentages: R3 of all pixels, R5 and R6 of non-missing pixels, R4 of clear pixels.
 [rules.R3.S30]
@@ -49,6 +50,15 @@ fail_pct = 5.0
 [rules.R6]
 warn_pct = 20.0
 fail_pct = 60.0
+
+# Percentage of clear land whose greenness (NDVI) is more than margin outside the range seen
+# within window_days of the same date in at least min_years earlier years. Never fails a tile
+# alone. Runs only with --baseline, so it is not in required_rules.
+[rules.R9]
+warn_pct = 10.0
+margin = 0.1
+window_days = 20
+min_years = 3
 
 # Percentage of rows or columns in bands of 1 to max_width lines that are at least min_contrast
 # brighter or darker than the land on both sides. Never fails a tile alone.

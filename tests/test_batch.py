@@ -46,7 +46,8 @@ def setter(layer, count, value):
 def test_clean_tile_passes_with_full_provenance(tmp_path):
     record, checks = check(tmp_path)
     assert (record["status"], record["score"], record["reasons"]) == (PASS, 100.0, [])
-    assert {c["status"] for c in checks.values()} == {PASS}
+    assert {c["status"] for r, c in checks.items() if r != "R9"} == {PASS}
+    assert checks["R9"]["status"] == NOT_RUN
     provenance = record["provenance"]
     source = tmp_path / "in" / provenance["inputs"]["B04"]["file"]
     assert provenance["inputs"]["B04"]["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
@@ -276,7 +277,7 @@ def test_empty_input_is_an_error(tmp_path):
         ("cloud_bits = [1]", "cloud_bits = [9]"),
         ('"R6", "R7", ', '"R6", "R8", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-4"', "version = "),
+        ('version = "default-5"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

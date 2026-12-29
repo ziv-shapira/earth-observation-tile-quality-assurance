@@ -3,4 +3,4 @@
 __version__ = "0.1.0"
 
 # Bump whenever a change to the rules can alter a verdict.
-RULES_VERSION = "0.4.0"
+RULES_VERSION = "0.5.0"

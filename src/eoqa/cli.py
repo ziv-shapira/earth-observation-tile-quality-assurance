@@ -16,6 +16,7 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("source", type=Path)
     check.add_argument("--policy", type=Path, required=True)
     check.add_argument("--out", type=Path, required=True, help="new or empty folder")
+    check.add_argument("--baseline", type=Path, help="folder of tiles from earlier years, for R9")
     sample = commands.add_parser("sample", help="write a small synthetic batch")
     sample.add_argument("folder", type=Path)
     simulate = commands.add_parser("simulate", help="write two full-size simulated tiles")
@@ -32,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        result = run_batch(args.source, args.out, load_policy(args.policy))
+        result = run_batch(args.source, args.out, load_policy(args.policy), args.baseline)
     except (PolicyError, BatchError) as exc:
         print(f"eoqa: {exc}", file=sys.stderr)
         return 2

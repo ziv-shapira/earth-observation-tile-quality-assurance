@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11")
+RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R9", "R10", "R11")
 PRODUCTS = ("S30", "L30")
 
 
@@ -26,6 +26,14 @@ class RangeLimits(Limits):
 
 
 @dataclass(frozen=True)
+class SeasonLimits:
+    warn_pct: float
+    margin: float
+    window_days: float
+    min_years: int
+
+
+@dataclass(frozen=True)
 class StripeLimits:
     warn_pct: float
     min_contrast: float
@@ -37,6 +45,7 @@ class Fmask:
     fill_value: int
     cloud_bits: tuple[int, ...]
     shadow_bits: tuple[int, ...]
+    water_bits: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -61,6 +70,7 @@ class Policy:
     r4: RangeLimits
     r5: Limits
     r6: Limits
+    r9: SeasonLimits
     r10: StripeLimits
     r11: Limits
 
@@ -111,6 +121,22 @@ def _limits(cls, table, where):
     return limits
 
 
+def _season_limits(table, where):
+    _expect_keys(table, [f.name for f in fields(SeasonLimits)], where)
+    limits = SeasonLimits(
+        **{
+            k: float(_number(table[k], f"{where}.{k}"))
+            for k in ("warn_pct", "margin", "window_days")
+        },
+        min_years=_integer(table["min_years"], f"{where}.min_years"),
+    )
+    if not 0 <= limits.warn_pct <= 100 or not 0 <= limits.margin <= 2:
+        raise PolicyError(f"{where}: need warn_pct from 0 to 100 and margin from 0 to 2")
+    if not 0 <= limits.window_days <= 180 or not 1 <= limits.min_years <= 50:
+        raise PolicyError(f"{where}: need window_days from 0 to 180 and min_years from 1 to 50")
+    return limits
+
+
 def _stripe_limits(table, where):
     _expect_keys(table, [f.name for f in fields(StripeLimits)], where)
     limits = StripeLimits(**{k: float(_number(v, f"{where}.{k}")) for k, v in table.items()})
@@ -145,6 +171,7 @@ def _product(table):
             fill_value=_integer(fmask["fill_value"], "product.fmask.fill_value"),
             cloud_bits=_bits(fmask["cloud_bits"], "product.fmask.cloud_bits"),
             shadow_bits=_bits(fmask["shadow_bits"], "product.fmask.shadow_bits"),
+            water_bits=_bits(fmask["water_bits"], "product.fmask.water_bits"),
         ),
     )
 
@@ -163,7 +190,7 @@ def load_policy(path: Path) -> Policy:
     if unknown := set(required) - set(RULES):
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
-    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R10", "R11"], "rules")
+    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R9", "R10", "R11"], "rules")
     _expect_keys(rules["R3"], PRODUCTS, "rules.R3")
     return Policy(
         version=data["version"],
@@ -174,6 +201,7 @@ def load_policy(path: Path) -> Policy:
         r4=_limits(RangeLimits, rules["R4"], "rules.R4"),
         r5=_limits(Limits, rules["R5"], "rules.R5"),
         r6=_limits(Limits, rules["R6"], "rules.R6"),
+        r9=_season_limits(rules["R9"], "rules.R9"),
         r10=_stripe_limits(rules["R10"], "rules.R10"),
         r11=_limits(Limits, rules["R11"], "rules.R11"),
     )

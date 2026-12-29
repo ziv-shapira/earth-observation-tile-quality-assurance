@@ -27,12 +27,14 @@ RULE_NAMES = {
     "R5": "Saturated pixels",
     "R6": "Cloud and shadow",
     "R7": "Duplicates",
+    "R9": "Season",
     "R10": "Stripes",
     "R11": "Unmarked gaps",
 }
 MEANING = {PASS: "ready to use", WARN: "needs a person to look", FAIL: "blocked"}
 # Painted in this order, so a later reason covers an earlier one.
 REASONS = {
+    "season": ("Unusual for the season", (150, 176, 32)),
     "stripe": ("Stripe", (214, 88, 178)),
     "cloud": ("Cloud", (59, 130, 214)),
     "cloud_shadow": ("Cloud shadow", (122, 78, 163)),
@@ -146,7 +148,9 @@ def _measured(check: dict) -> str:
     limits = f"review above {check['warn_pct']:g}%"
     if "fail_pct" in check:
         limits += f", block above {check['fail_pct']:g}%"
-    extra = f" {check['detail']}" if check["rule"] == "R10" and check["measured_pct"] else ""
+    extra = (
+        f" {check['detail']}" if check["rule"] in ("R9", "R10") and check["measured_pct"] else ""
+    )
     return f"{check['measured_pct']:.4g}%{extra} ({limits})"
 
 

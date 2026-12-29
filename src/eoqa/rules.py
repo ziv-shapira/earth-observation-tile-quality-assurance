@@ -1,4 +1,7 @@
-"""Rules R1 to R7, R10 and R11. Each returns a Check; none of them writes files."""
+"""Rules R1 to R7, R10 and R11. Each returns a Check; none of them writes files.
+
+R9 is in season.py.
+"""
 
 import hashlib
 from collections import defaultdict
@@ -24,6 +27,7 @@ MASK_BITS = {
     "cloud_shadow": 4,
     "zero_filled": 5,
     "stripe": 6,
+    "season": 7,
 }
 
 STRIPE_SAMPLES = 250  # pixels compared along each line
@@ -45,6 +49,7 @@ class Check:
 class PixelResult:
     checks: list[Check]
     mask: np.ndarray
+    clear: np.ndarray  # not missing, cloudy, saturated or impossible
     score: float
     content_sha256: str
 
@@ -100,7 +105,7 @@ def check_grid(granule: Granule, grids: dict, policy: Policy) -> Check:
     return Check("R2", FAIL if problems else PASS, "; ".join(problems) or "grid matches tile ID")
 
 
-def _any_bit(values: np.ndarray, bits: tuple[int, ...]) -> np.ndarray:
+def any_bit(values: np.ndarray, bits: tuple[int, ...]) -> np.ndarray:
     return (values & np.uint8(sum(1 << bit for bit in set(bits)))) != 0
 
 
@@ -219,8 +224,8 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     zero &= ~missing
     valid = ~missing & ~zero
     saturated &= valid
-    cloud = _any_bit(fmask, product.fmask.cloud_bits) & valid
-    shadow = _any_bit(fmask, product.fmask.shadow_bits) & valid
+    cloud = any_bit(fmask, product.fmask.cloud_bits) & valid
+    shadow = any_bit(fmask, product.fmask.shadow_bits) & valid
     cloudy = cloud | shadow
     clear = valid & ~cloudy & ~saturated
     impossible &= clear
@@ -238,11 +243,10 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     ]
     mask = np.zeros(fmask.shape, np.uint8)
     reasons = (missing, impossible, saturated, cloud, shadow, zero, striped & clear)
-    layers = dict(zip(MASK_BITS, reasons, strict=True))
-    for name, bit in MASK_BITS.items():
-        mask |= layers[name].astype(np.uint8) << bit
+    for bit, reason in enumerate(reasons):  # in the order of MASK_BITS; R9 adds the last one
+        mask |= reason.astype(np.uint8) << bit
     score = round(100 * (n_clear - n_impossible) / mask.size, 1)
-    return PixelResult(checks, mask, score, digest.hexdigest())
+    return PixelResult(checks, mask, clear & ~impossible, score, digest.hexdigest())
 
 
 def check_duplicates(tiles: list[tuple[str, str | None]]) -> list[Check]:

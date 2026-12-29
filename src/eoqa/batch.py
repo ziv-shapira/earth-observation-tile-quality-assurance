@@ -3,10 +3,11 @@
 import hashlib
 import json
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
 import rasterio
 from rasterio.errors import RasterioError
 from rasterio.transform import array_bounds
@@ -31,6 +32,7 @@ from .rules import (
     check_pixels,
     decide,
 )
+from .season import Baseline
 
 
 class BatchError(RuntimeError):
@@ -46,6 +48,7 @@ class _Tile:
     score: float = 0.0
     content_sha256: str | None = None
     mask_sha256: str | None = None
+    baseline: list[dict] = field(default_factory=list)
 
 
 def _sha256(path: Path) -> str:
@@ -73,10 +76,12 @@ def _write_mask(path: Path, result: PixelResult, grid: tuple) -> str:
     return _sha256(path)
 
 
-def _inspect(granule: Granule, name: str, policy: Policy, mask_dir: Path) -> _Tile:
+def _inspect(
+    granule: Granule, name: str, policy: Policy, mask_dir: Path, baseline: Baseline | None
+) -> _Tile:
     files, grids = check_files(granule, policy)
     grid = next(iter(grids.values()), None)
-    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in PIXEL_RULES]
+    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in (*PIXEL_RULES, "R9")]
     if files.status == FAIL:
         return _Tile(granule, name, [files, Check("R2", NOT_RUN, "stopped by R1"), *skipped], grid)
     position = check_grid(granule, grids, policy)
@@ -84,13 +89,17 @@ def _inspect(granule: Granule, name: str, policy: Policy, mask_dir: Path) -> _Ti
         return _Tile(granule, name, [files, position, *skipped], grid)
     try:
         result = check_pixels(granule, policy)
+        season, used = Check("R9", NOT_RUN, "no baseline was given"), []
+        if baseline:
+            season, unusual, used = baseline.check(granule, result.clear)
+            result.mask |= unusual.astype(np.uint8) << MASK_BITS["season"]
     except (RasterioError, OSError) as exc:
         files = Check("R1", FAIL, f"cannot read pixels: {exc}")
         return _Tile(granule, name, [files, position, *skipped], grid)
     mask_sha256 = _write_mask(mask_dir / f"{name}_reasons.tif", result, grid)
     return _Tile(
-        granule, name, [files, position, *result.checks], grid,
-        result.score, result.content_sha256, mask_sha256,
+        granule, name, [files, position, *result.checks, season], grid,
+        result.score, result.content_sha256, mask_sha256, used,
     )  # fmt: skip
 
 
@@ -110,8 +119,11 @@ def _write_json(path: Path, value: dict) -> None:
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def run_batch(source: Path, out: Path, policy: Policy) -> dict:
-    """Check every granule under source. Returns the batch summary."""
+def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = None) -> dict:
+    """Check every granule under source. Returns the batch summary.
+
+    baseline is a folder of tiles from earlier years, for rule R9.
+    """
     source, out = Path(source), Path(out)
     if not source.is_dir():
         raise BatchError(f"input folder not found: {source}")
@@ -120,6 +132,13 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
     granules, unrecognised = find_granules(source)
     if not granules:
         raise BatchError(f"no HLS granules found in {source}")
+    earlier = None
+    if baseline is not None:
+        if not Path(baseline).is_dir():
+            raise BatchError(f"baseline folder not found: {baseline}")
+        earlier = Baseline(Path(baseline), policy)
+        if not earlier.granules:
+            raise BatchError(f"no usable HLS granules found in the baseline folder {baseline}")
     for name in ("records", "masks"):
         (out / name).mkdir(parents=True, exist_ok=True)
 
@@ -129,7 +148,7 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
         seen[granule.id] += 1
         copy = seen[granule.id]
         name = granule.id if copy == 1 else f"{granule.id}__{copy}"
-        tiles.append(_inspect(granule, name, policy, out / "masks"))
+        tiles.append(_inspect(granule, name, policy, out / "masks", earlier))
 
     duplicates = check_duplicates([(t.granule.id, t.content_sha256) for t in tiles])
     reported, features, counts = [], [], Counter({PASS: 0, WARN: 0, FAIL: 0})
@@ -155,6 +174,7 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
             "provenance": {
                 "source_folder": granule.folder.relative_to(source).as_posix(),
                 "inputs": _hash_inputs(granule),
+                "baseline": tile.baseline,
                 "content_sha256": tile.content_sha256,
                 "mask_sha256": tile.mask_sha256,
                 "product_version": granule.version,
