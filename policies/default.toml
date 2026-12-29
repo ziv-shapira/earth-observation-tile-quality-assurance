@@ -17,7 +17,9 @@ optional_layers = ["SZA", "SAA", "VZA", "VAA"]
 S30 = ["B02", "B03", "B04", "B8A", "B11", "B12"]
 L30 = ["B02", "B03", "B04", "B05", "B06", "B07"]
 
-# UNVERIFIED: confirm against the HLS v2.0 user guide before production use.
+# Bit 0 is the least significant. Source: NASA's HLS v2.0 tutorial, section 4.2:
+# https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb
+# Bit 2 (next to cloud or shadow) is not counted as cloud here.
 [product.fmask]
 fill_value = 255
 cloud_bits = [1]

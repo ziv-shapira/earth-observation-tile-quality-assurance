@@ -67,6 +67,7 @@ def test_clean_tile_passes_with_full_provenance(tmp_path):
         ("R6", "Fmask", 1 << 1, 2001, WARN),
         ("R6", "Fmask", 1 << 3, 6001, FAIL),
         ("R6", "Fmask", 1 << 5, 6001, PASS),
+        ("R6", "Fmask", 224, 6001, PASS),  # NASA's example: high aerosol over water
     ],
 )
 def test_pixel_limits(tmp_path, rule, layer, value, count, status):

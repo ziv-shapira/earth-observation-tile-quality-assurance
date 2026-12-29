@@ -48,7 +48,8 @@ Every limit lives in [`policies/default.toml`](policies/default.toml).
 ## Known limits
 
 - **The limits are not calibrated.** They are starting proposals until they are tested on labelled tiles.
-- **The Fmask bits are unverified.** Confirm the `[product.fmask]` values against the [HLS user guide](https://lpdaac.usgs.gov/documents/1698/HLS_User_Guide_V2.pdf) first; R6 depends on them.
+- **Not yet run on real HLS files.** All tests use synthetic tiles. The Fmask bits follow [NASA's HLS v2.0 tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
+- R6 does not count pixels next to cloud or shadow (Fmask bit 2). Add 2 to `cloud_bits` for a stricter check.
 - Percentages cover the whole tile. There is no area of interest yet.
 - Baseline, season and noise checks (R8 to R10), the review screen and the API are not built.
 
