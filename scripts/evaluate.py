@@ -1,0 +1,252 @@
+"""Plant known defects in simulated tiles and measure what the check catches.
+
+The definitions below were fixed before the first run. Do not tune them to the results.
+Writes docs/accuracy.md and docs/accuracy.json.
+"""
+
+import argparse
+import json
+import math
+import os
+import tempfile
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from rasterio.transform import Affine
+
+from eoqa.batch import run_batch
+from eoqa.policy import load_policy
+from eoqa.synth import BANDS, UTM_36N_WITHOUT_EPSG, _scene, _write_layers, granule_id
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = ROOT / "policies" / "default.toml"
+SIZE = 240
+BASELINE_CLOUD_PCT = 20
+
+# name: (what is planted, does a rule target it?)
+DEFECTS = {
+    "heavy cloud": ("30–90% of the tile is cloud, correctly marked in the cloud mask", True),
+    "gap": ("3–50% of pixels missing, marked as missing", True),
+    "impossible values": ("0.01–5% of pixels negative or above 100% reflectance", True),
+    "saturation": ("0.1–10% of pixels saturated", True),
+    "missing band": ("one required file absent", True),
+    "cut-off file": ("one file truncated to 10–90% of its length", True),
+    "wrong map zone": ("neighbouring UTM zone in every file", True),
+    "band on another grid": ("one band's coordinates moved by one pixel", True),
+    "conflicting copy": ("same tile ID as another tile, different pixels", True),
+    "repeated tile": ("exact copy of another tile under a new date", True),
+    "unmarked cloud": ("10–50% cloud that the cloud mask does not show", False),
+    "zero-filled gap": ("3–50% of pixels lost but stored as 0, not as missing", False),
+    "shifted band": ("one band's image moved 1–5 pixels, coordinates unchanged", False),
+    "stripes": ("every 8th row 10–50% too dark in one band", False),
+    "wrong brightness": ("one band 10–30% too bright or too dark", False),
+    "swapped bands": ("red and green files exchanged", False),
+}
+
+
+def log_uniform(rng, low, high):
+    return math.exp(rng.uniform(math.log(low), math.log(high)))
+
+
+def some_pixels(rng, layers, share):
+    """Random pixels among those that are neither missing, cloud nor shadow."""
+    clear = np.flatnonzero((layers["Fmask"] != 255) & (layers["Fmask"] & 0b1010 == 0))
+    count = min(max(1, round(share * layers["Fmask"].size)), clear.size)
+    return rng.choice(clear, count, replace=False)
+
+
+def build(folder: Path, kind: str, seed: int) -> tuple[str, float]:
+    """Write one case. Returns the ID of the tile to judge and its cloud share in percent."""
+    rng = np.random.default_rng(seed)
+    # Good tiles may be fairly cloudy. Other defects get a tile that is clean without them.
+    cloud = rng.uniform(0, 0.20 if kind == "good" else 0.10)
+    missing = rng.uniform(0, 0.03 if kind == "good" else 0.02)
+    if kind == "heavy cloud":
+        cloud = rng.uniform(0.30, 0.90)
+    elif kind == "gap":
+        missing = rng.uniform(0.03, 0.50)
+    elif kind == "unmarked cloud":
+        cloud = rng.uniform(0.10, 0.50)
+    layers = _scene(seed, SIZE, BANDS, cloud, missing)
+    band = str(rng.choice(BANDS))
+    data, valid = layers[band], layers["Fmask"] != 255
+    crs, gid = UTM_36N_WITHOUT_EPSG, granule_id(1)
+
+    if kind == "impossible values":
+        chosen = some_pixels(rng, layers, log_uniform(rng, 0.0001, 0.05))
+        data.reshape(-1)[chosen] = rng.choice([-2000, 15000], chosen.size)
+    elif kind == "saturation":
+        data.reshape(-1)[some_pixels(rng, layers, log_uniform(rng, 0.001, 0.10))] = 12000
+    elif kind == "missing band":
+        del layers[band]
+    elif kind == "wrong map zone":
+        crs = f"EPSG:{rng.choice([32635, 32637])}"
+    elif kind == "unmarked cloud":
+        layers["Fmask"][valid] &= 0b11110001
+    elif kind == "zero-filled gap":
+        lost = np.zeros_like(valid)
+        lost[:, : round(rng.uniform(0.03, 0.50) * SIZE)] = True
+        for name in BANDS:
+            layers[name][lost & valid] = 0
+    elif kind == "shifted band":
+        moved = np.roll(data, int(rng.integers(1, 6)), axis=int(rng.integers(0, 2)))
+        layers[band] = np.where(valid, np.where(moved == -9999, data, moved), -9999)
+    elif kind == "stripes":
+        rows = np.zeros_like(valid)
+        rows[::8] = True
+        data[rows & valid] = (data[rows & valid] * (1 - rng.uniform(0.1, 0.5))).astype(np.int16)
+    elif kind == "wrong brightness":
+        gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.1, 0.3)
+        data[valid] = (data[valid] * gain).astype(np.int16)
+    elif kind == "swapped bands":
+        layers["B03"], layers["B04"] = layers["B04"], layers["B03"]
+    elif kind == "repeated tile":
+        gid = granule_id(2)
+        _write_layers(folder / "original", granule_id(1), layers, BANDS, crs)
+    elif kind == "conflicting copy":
+        other = _scene(seed + 500_000, SIZE, BANDS, cloud, missing)
+        _write_layers(folder / "original", gid, other, BANDS, crs)
+
+    _write_layers(folder / "tile", gid, layers, BANDS, crs)
+    path = folder / "tile" / f"{gid}.{band}.tif"
+    if kind == "cut-off file":
+        os.truncate(path, int(path.stat().st_size * rng.uniform(0.1, 0.9)))
+    elif kind == "band on another grid":
+        with rasterio.open(path, "r+") as dst:
+            dst.transform = dst.transform * Affine.translation(1, 0)
+
+    marked = (layers["Fmask"] != 255) & (layers["Fmask"] & 0b10 != 0)
+    return gid, 100 * marked.sum() / max(1, valid.sum())
+
+
+def judge(case: tuple[str, int]) -> dict:
+    kind, seed = case
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        gid, cloud_pct = build(root / "in", kind, seed)
+        run_batch(root / "in", root / "out", load_policy(POLICY))
+        records = [json.loads(p.read_text("utf-8")) for p in (root / "out" / "records").iterdir()]
+        record = next(
+            r for r in records
+            if r["granule_id"] == gid and r["provenance"]["source_folder"] == "tile"
+        )  # fmt: skip
+    return {
+        "kind": kind,
+        "seed": seed,
+        "status": record["status"],
+        "reasons": record["reasons"],
+        "baseline_flagged": bool(cloud_pct > BASELINE_CLOUD_PCT),
+    }
+
+
+def interval(hits: int, total: int) -> tuple[float, float]:
+    """95% Wilson score interval, in percent."""
+    z, p = 1.96, hits / total
+    centre = p + z * z / (2 * total)
+    spread = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total))
+    return tuple(100 * max(0, x) / (1 + z * z / total) for x in (centre - spread, centre + spread))
+
+
+def rate(hits: int, total: int) -> str:
+    low, high = interval(hits, total)
+    share = 100 * hits / total
+    shown = f"{share:.1f}" if 0 < share < 1 else f"{share:.0f}"
+    return f"{hits} of {total} ({shown}%, 95% interval {low:.0f}–{high:.0f}%)"
+
+
+def write_results(cases: list[dict], per_defect: int, good: int, out: Path) -> str:
+    def flagged(rows):
+        return sum(r["status"] != "PASS" for r in rows)
+
+    def simple(rows):
+        return sum(r["baseline_flagged"] for r in rows)
+
+    groups = {
+        target: [r for r in cases if r["kind"] != "good" and DEFECTS[r["kind"]][1] is target]
+        for target in (True, False)
+    }
+    clean = [r for r in cases if r["kind"] == "good"]
+
+    def table(target):
+        rows = ["| Defect | What was planted | `FAIL` | `WARN` | Missed | Cloud filter caught |",
+                "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
+        for kind, (planted, targeted) in DEFECTS.items():
+            if targeted is target:
+                mine = [r for r in cases if r["kind"] == kind]
+                n = Counter(r["status"] for r in mine)
+                rows.append(
+                    f"| {kind.capitalize()} | {planted} | {n['FAIL']} | {n['WARN']} "
+                    f"| {n['PASS']} | {simple(mine)} |"
+                )
+        return "\n".join(rows)
+
+    blocked = sum(r["status"] == "FAIL" for r in clean)
+    text = f"""# Accuracy on simulated tiles
+
+The check caught {rate(flagged(groups[True]), len(groups[True]))} of the defects its rules target,
+and {rate(flagged(groups[False]), len(groups[False]))} of the defects no rule targets yet.
+It flagged {rate(flagged(clean), len(clean))} of the good tiles by mistake:
+{blocked} blocked, the rest sent for review.
+
+**This is not real-world accuracy.** The tiles are simulated, and the mix and severity of defects
+were chosen for this test. It shows which kinds of defect the rules can and cannot see.
+
+A cloud filter that rejects tiles with more than {BASELINE_CLOUD_PCT}% cloud caught
+{rate(simple(groups[True]), len(groups[True]))} of the targeted defects and
+{rate(simple(groups[False]), len(groups[False]))} of the others.
+It flagged {rate(simple(clean), len(clean))} of the good tiles.
+
+## Defects the rules target
+
+{table(True)}
+
+## Defects no rule targets yet
+
+{table(False)}
+
+## Method
+
+- {per_defect} tiles per defect and {good} good tiles, each {SIZE} × {SIZE} pixels, all S30.
+- "Caught" means `WARN` or `FAIL`. "Missed" means `PASS`.
+- Severity is drawn at random from the range shown. Impossible values and saturation favour small
+  amounts. Ranges start below the `WARN` limits on purpose, so mild defects can be missed.
+- Good tiles have 0–20% cloud and 0–3% missing pixels. Cloud shadow comes on top of the cloud.
+- Tiles with other defects have at most 10% cloud and 2% missing pixels, so that natural cloud
+  does not get the credit.
+- The definitions were fixed before the first run, and the default policy was not changed.
+- Simulated land has no water, snow, haze or steep terrain, where false alarms are most likely.
+
+Repeat it with `python scripts/evaluate.py`. The seeds are fixed. Every case is in
+[accuracy.json](accuracy.json).
+"""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "accuracy.md").write_text(text, encoding="utf-8", newline="\n")
+    lines = ",\n".join(json.dumps(r) for r in cases)
+    (out / "accuracy.json").write_text(f"[\n{lines}\n]\n", encoding="utf-8", newline="\n")
+    return text
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--per-defect", type=int, default=25)
+    parser.add_argument("--good", type=int, default=200)
+    parser.add_argument("--workers", type=int, default=3)
+    parser.add_argument("--out", type=Path, default=ROOT / "docs")
+    args = parser.parse_args()
+    plan = [("good", 100_000 + n) for n in range(args.good)]
+    for index, kind in enumerate(DEFECTS, 2):
+        plan += [(kind, index * 100_000 + n) for n in range(args.per_defect)]
+    with ProcessPoolExecutor(args.workers) as pool:
+        cases = []
+        for number, case in enumerate(pool.map(judge, plan, chunksize=4), 1):
+            cases.append(case)
+            if number % 100 == 0:
+                print(f"{number} of {len(plan)}", flush=True)
+    print(write_results(cases, args.per_defect, args.good, args.out))
+
+
+if __name__ == "__main__":
+    main()

@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{tile['status']:4}  {tile['score']:5.1f}  {tile['granule_id']}  {why}".rstrip())
     counts = result["summary"]["counts"]
     print(", ".join(f"{count} {status}" for status, count in counts.items()))
+    print(f"Report: {args.out / 'report.html'}")
     if skipped := result["summary"]["unrecognised_files"]:
         print(f"eoqa: {len(skipped)} .tif files ignored, not HLS names", file=sys.stderr)
     return 1 if counts["FAIL"] else 0

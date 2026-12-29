@@ -1,4 +1,4 @@
-"""Run every rule over a batch and write records, masks and the summary."""
+"""Run every rule over a batch and write records, masks, the summary and the report."""
 
 import hashlib
 import json
@@ -15,6 +15,7 @@ from rasterio.warp import transform_geom
 from . import RULES_VERSION
 from .granule import Granule, find_granules
 from .policy import Policy
+from .report import write_report
 from .rules import (
     FAIL,
     MASK_BITS,
@@ -130,7 +131,7 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
         tiles.append(_inspect(granule, name, policy, out / "masks"))
 
     duplicates = check_duplicates([(t.granule.id, t.content_sha256) for t in tiles])
-    features, counts = [], Counter({PASS: 0, WARN: 0, FAIL: 0})
+    reported, features, counts = [], [], Counter({PASS: 0, WARN: 0, FAIL: 0})
     for tile, duplicate in zip(tiles, duplicates, strict=True):
         granule, checks = tile.granule, [*tile.checks, duplicate]
         status = decide(checks, policy.required_rules)
@@ -141,7 +142,7 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
                 c.rule for c in checks if c.status == NOT_RUN and c.rule in policy.required_rules
             ]
         has_mask = tile.mask_sha256 is not None
-        _write_json(out / "records" / f"{tile.name}.json", {
+        record = {
             "granule_id": granule.id,
             "tile_id": f"T{granule.tile}",
             "status": status,
@@ -165,7 +166,9 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
                 "run_at": run_at,
             },
             "review": None,
-        })  # fmt: skip
+        }
+        _write_json(out / "records" / f"{tile.name}.json", record)
+        reported.append((record, granule))
         features.append({
             "type": "Feature",
             "geometry": _footprint(tile.grid),
@@ -186,4 +189,5 @@ def run_batch(source: Path, out: Path, policy: Policy) -> dict:
     }
     collection = {"type": "FeatureCollection", "summary": summary, "features": features}
     _write_json(out / "summary.geojson", collection)
+    write_report(out, reported, summary, policy)
     return collection

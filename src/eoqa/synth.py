@@ -116,23 +116,16 @@ def write_simulated_tiles(folder, size=3660) -> None:
         _write_layers(Path(folder), gid, layers, bands, UTM_36N_WITHOUT_EPSG)
 
 
-def write_sample_batch(folder) -> None:
-    """Six granules that show each verdict."""
-
-    def cloudy(share):
-        def edit(layers):
-            layers["Fmask"][: int(share * 100)] = 1 << 1
-
-        return edit
-
-    def gap(layers):
-        for band in BANDS:
-            layers[band][:, :40] = -9999
-        layers["Fmask"][:, :40] = 255
-
-    write_granule(folder, granule_id(1), seed=1)
-    write_granule(folder, granule_id(4), seed=2, edit=cloudy(0.35))
-    write_granule(folder, granule_id(7), seed=3, edit=cloudy(0.80))
-    write_granule(folder, granule_id(10), seed=4, edit=gap)
-    write_granule(folder, granule_id(13), seed=5, crs="EPSG:32637")
-    write_granule(folder, granule_id(16), seed=6, skip=("B04",))
+def write_sample_batch(folder, size=480) -> None:
+    """Six small granules that show each verdict."""
+    for day, cloud_share, missing_share, crs, skip in (
+        (1, 0.05, 0.01, UTM_36N_WITHOUT_EPSG, None),
+        (4, 0.25, 0.01, UTM_36N_WITHOUT_EPSG, None),
+        (7, 0.70, 0.01, UTM_36N_WITHOUT_EPSG, None),
+        (10, 0.05, 0.40, UTM_36N_WITHOUT_EPSG, None),
+        (13, 0.05, 0.01, "EPSG:32637", None),  # the tile ID says zone 36
+        (16, 0.05, 0.01, UTM_36N_WITHOUT_EPSG, "B04"),
+    ):
+        layers = _scene(day, size, BANDS, cloud_share, missing_share)
+        layers.pop(skip, None)
+        _write_layers(Path(folder), granule_id(day), layers, BANDS, crs)

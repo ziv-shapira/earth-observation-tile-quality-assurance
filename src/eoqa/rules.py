@@ -67,16 +67,20 @@ def check_files(granule: Granule, policy: Policy) -> tuple[Check, dict]:
 
 def check_grid(granule: Granule, grids: dict, policy: Policy) -> Check:
     """R2."""
-    problems = []
+    found = defaultdict(list)  # problem -> layers that have it
     expected_zone, resolution = int(granule.tile[:2]), policy.product.resolution_m
     for layer, (crs, transform, _) in grids.items():
         zone = utm_zone(crs)
         if zone is None:
-            problems.append(f"{layer} is not in UTM")
+            found["not in UTM"].append(layer)
         elif zone != expected_zone:
-            problems.append(f"{layer} is in UTM zone {zone}, tile ID says {expected_zone}")
+            found[f"in UTM zone {zone}, but the tile ID says {expected_zone}"].append(layer)
         if (transform.a, transform.b, transform.d, transform.e) != (resolution, 0, 0, -resolution):
-            problems.append(f"{layer} is not a north-up {resolution:g} m grid")
+            found[f"not on a north-up {resolution:g} m grid"].append(layer)
+    problems = [
+        f"{'all layers' if len(layers) == len(grids) else ', '.join(layers)}: {problem}"
+        for problem, layers in found.items()
+    ]
     if len({(transform, shape) for _, transform, shape in grids.values()}) > 1:
         problems.append("layers are on different grids")
     return Check("R2", FAIL if problems else PASS, "; ".join(problems) or "grid matches tile ID")
