@@ -18,9 +18,8 @@ from rasterio.windows import Window
 
 from eoqa import season
 from eoqa.granule import find_granules
-from eoqa.policy import load_policy
+from eoqa.policy import DEFAULT_POLICY, load_policy
 
-ROOT = Path(__file__).resolve().parents[1]
 KINDS = {  # new greenness (NDVI) of damaged land, from the old one
     "stripped bare": lambda ndvi: np.full_like(ndvi, 0.1),
     "half the greenness lost": lambda ndvi: ndvi * 0.5,
@@ -68,7 +67,7 @@ def main(folder: Path, day: str, out: Path) -> None:
 
 
 def test(folder: Path, day: str, temporary: Path) -> list[dict]:
-    policy = load_policy(ROOT / "policies" / "default.toml")
+    policy = load_policy(DEFAULT_POLICY)
     for name in ("earlier", "tile", "damaged"):
         (temporary / name).mkdir()
     for granule in find_granules(folder)[0]:

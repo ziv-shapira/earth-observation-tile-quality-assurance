@@ -19,11 +19,10 @@ import rasterio
 from rasterio.transform import Affine
 
 from eoqa.batch import run_batch
-from eoqa.policy import load_policy
+from eoqa.policy import DEFAULT_POLICY, load_policy
 from eoqa.synth import BANDS, UTM_36N_WITHOUT_EPSG, _scene, _write_layers, granule_id
 
 ROOT = Path(__file__).resolve().parents[1]
-POLICY = ROOT / "policies" / "default.toml"
 SIZE = 240
 BASELINE_CLOUD_PCT = 20
 
@@ -153,7 +152,7 @@ def judge(case: tuple[str, int]) -> dict:
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         gid, cloud_pct = build(root / "in", kind, seed)
-        run_batch(root / "in", root / "out", load_policy(POLICY))
+        run_batch(root / "in", root / "out", load_policy(DEFAULT_POLICY))
         records = [json.loads(p.read_text("utf-8")) for p in (root / "out" / "records").iterdir()]
         record = next(
             r for r in records
