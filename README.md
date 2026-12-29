@@ -1,14 +1,14 @@
-# eoqa: a quality gate for satellite tiles
+# Earth observation tile quality assurance
 
-[![tests](https://github.com/ziv-shapira/spaceweather/actions/workflows/tests.yml/badge.svg)](https://github.com/ziv-shapira/spaceweather/actions/workflows/tests.yml)
+[![tests](https://github.com/ziv-shapira/earth-observation-tile-quality-assurance/actions/workflows/tests.yml/badge.svg)](https://github.com/ziv-shapira/earth-observation-tile-quality-assurance/actions/workflows/tests.yml)
 
-Clouds, gaps and misplaced tiles quietly spoil maps and machine learning models. `eoqa` checks a folder of satellite tiles before they are used. Each tile gets `PASS`, `WARN` or `FAIL`, with the reason, a pixel mask and a record of how the verdict was reached.
+Clouds, gaps and misplaced tiles quietly spoil maps and machine learning models. This tool checks a folder of satellite tiles before they are used. Each tile gets `PASS`, `WARN` or `FAIL`, with the reason, a pixel mask and a record of how the verdict was reached.
 
 ![Report for a sample batch: each tile's image, the flagged areas, the verdict and the reason](docs/report.png)
 
 *The report for the built-in sample batch. The tiles are simulated.*
 
-It reads NASA [HLS v2.0](https://hls.gsfc.nasa.gov/products-description/) tiles, from Sentinel-2 (S30) and Landsat (L30), with one GeoTIFF per layer.
+The command is called `eoqa`, short for Earth observation quality assurance. It reads NASA [HLS v2.0](https://hls.gsfc.nasa.gov/products-description/) tiles, from Sentinel-2 (S30) and Landsat (L30), with one GeoTIFF per layer.
 
 ## Try it
 
@@ -58,7 +58,7 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run:
 
-| Tiles | Flagged by `eoqa` | Flagged by a 20% cloud filter |
+| Tiles | Flagged by this tool | Flagged by a 20% cloud filter |
 | --- | --- | --- |
 | 350 with defects the rules target | 303 (87%) | 25 (7%) |
 | 125 with defects no rule targets yet | 0 | 0 |

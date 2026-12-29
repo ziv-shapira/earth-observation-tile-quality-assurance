@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eoqa"
 version = "0.1.0"
-description = "Automatic quality gate for Earth observation tiles"
+description = "Earth observation quality assurance: an automatic check for satellite tiles"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
