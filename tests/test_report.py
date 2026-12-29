@@ -1,11 +1,9 @@
 import re
-from pathlib import Path
 
 from eoqa.batch import run_batch
+from eoqa.policy import DEFAULT_POLICY as POLICY
 from eoqa.policy import load_policy
 from eoqa.synth import granule_id, write_granule, write_sample_batch
-
-POLICY = Path(__file__).parents[1] / "policies" / "default.toml"
 
 
 def report(tmp_path):

@@ -1,6 +1,5 @@
 import hashlib
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -10,6 +9,7 @@ from rasterio.crs import CRS
 from eoqa.batch import BatchError, run_batch
 from eoqa.cli import main
 from eoqa.granule import utm_zone
+from eoqa.policy import DEFAULT_POLICY as POLICY
 from eoqa.policy import PolicyError, load_policy
 from eoqa.rules import FAIL, NOT_RUN, PASS, WARN, Check, decide
 from eoqa.synth import (
@@ -21,7 +21,6 @@ from eoqa.synth import (
     write_simulated_tiles,
 )
 
-POLICY = Path(__file__).parents[1] / "policies" / "default.toml"
 GID = granule_id()
 
 
@@ -46,8 +45,8 @@ def setter(layer, count, value):
 def test_clean_tile_passes_with_full_provenance(tmp_path):
     record, checks = check(tmp_path)
     assert (record["status"], record["score"], record["reasons"]) == (PASS, 100.0, [])
-    assert {c["status"] for r, c in checks.items() if r != "R9"} == {PASS}
-    assert checks["R9"]["status"] == NOT_RUN
+    assert {c["status"] for r, c in checks.items() if r not in ("R8", "R9")} == {PASS}
+    assert checks["R8"]["status"] == checks["R9"]["status"] == NOT_RUN
     provenance = record["provenance"]
     source = tmp_path / "in" / provenance["inputs"]["B04"]["file"]
     assert provenance["inputs"]["B04"]["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
@@ -313,9 +312,9 @@ def test_empty_input_is_an_error(tmp_path):
         ("[rules.R3.L30]", "[rules.R3.L31]"),
         ("fail_pct = 90.0", "fail_pct = 3.0"),
         ("cloud_bits = [1]", "cloud_bits = [9]"),
-        ('"R6", "R7", ', '"R6", "R8", '),
+        ('"R6", "R7", ', '"R6", "R13", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-7"', "version = "),
+        ('version = "default-8"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

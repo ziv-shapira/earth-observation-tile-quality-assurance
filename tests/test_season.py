@@ -1,16 +1,15 @@
 import json
-from pathlib import Path
 
 import numpy as np
 import pytest
 import rasterio
 
 from eoqa.batch import BatchError, run_batch
+from eoqa.policy import DEFAULT_POLICY as POLICY
 from eoqa.policy import load_policy
 from eoqa.rules import NOT_RUN, PASS, WARN
 from eoqa.synth import BANDS, L30_BANDS, write_granule
 
-POLICY = Path(__file__).parents[1] / "policies" / "default.toml"
 EARLIER = ("2023100", "2024105", "2025095")
 BARE, GREEN = (2000, 2500), (500, 4000)  # red, near infrared
 
