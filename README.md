@@ -15,6 +15,8 @@ The command is called `eoqa`, short for Earth observation quality assurance. It 
 You need Python 3.11 or later. No data or account is needed. In PowerShell:
 
 ```powershell
+git clone https://github.com/ziv-shapira/earth-observation-tile-quality-assurance.git
+cd earth-observation-tile-quality-assurance
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\eoqa sample data\sample
@@ -42,11 +44,13 @@ Then open `out\sample\report.html`. Four of the six sample tiles are bad on purp
 
 Landsat's path often covers only part of a tile, so its partly covered tiles go to a person, and only nearly empty ones are blocked.
 
+There is no R8 yet: the number is reserved for a check that a tile has not shifted against earlier ones.
+
 The most severe result sets the verdict. The limits live in [`policies/default.toml`](policies/default.toml).
 
 ### Compare with earlier years
 
-R9 needs a folder of tiles of the same place from earlier years:
+R9 needs a folder of tiles of the same place from earlier years. To try it, first download the real tiles with both `fetch_tiles.py` commands under [Develop](#develop), then run:
 
 ```powershell
 .venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\season --baseline data\earlier
@@ -73,7 +77,7 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 **All the rules except R9,** on four real tiles from one area, gave one `PASS`, two `WARN` and one `FAIL`, with no false stripe alarms. The first run showed that the missing-pixel limit was too strict for Landsat, so Landsat now has its own. See the [pictures and findings](docs/real-tiles.md).
 
-**R9, the seasonal check,** ran on six real tiles from three areas: a dry area, French farmland and Italian farmland. All passed, with 3 to 8% of the vegetated land flagged. Only the Italian tile was new to the final version of the rule. It was also tried on [planted damage](docs/season.md#planted-damage). See the [seasonal results](docs/season.md).
+**R9, the seasonal check,** ran on six real tiles from three areas: a dry area, French farmland and Italian farmland. All passed, with 3 to 8% of the vegetated land flagged. Only the Italian tile was new to the final version of the rule. In a separate test with [planted damage](docs/season.md#planted-damage), R9 caught large, severe damage and missed small or mild damage. See the [seasonal results](docs/season.md).
 
 ## Accuracy on simulated tiles
 
@@ -110,6 +114,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
 - **R9 only notices large damage.** In copies of two real tiles, it warned when severe planted damage covered 10 to 20% of the land, but never at 5%. It misses most mild loss and anything smaller than about 90 m. Its 10% limit is still a guess.
 - Percentages cover the whole tile, not an area of interest.
+- There is no review screen, API or webhook yet. `WARN` tiles are reviewed in the HTML report, and decisions are not saved.
 
 ## Related tools
 
@@ -124,9 +129,10 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 .venv\Scripts\ruff check .
 ```
 
-- `eoqa simulate data\simulated` writes two full-size simulated tiles. Expect `PASS` for S30, and `WARN` for L30, which has an empty corner.
-- `python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
-- `python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account. The French and Italian tiles are listed in [season.md](docs/season.md).
+- `.venv\Scripts\eoqa simulate data\simulated` writes two full-size simulated tiles. Expect `PASS` for S30, and `WARN` for L30, which has an empty corner.
+- `.venv\Scripts\python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
+- `.venv\Scripts\python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account.
+- `.venv\Scripts\python scripts\season_damage.py` plants damage in copies of real tiles and runs R9 on them. It does not download the French and Italian tiles it was used on. [season.md](docs/season.md#repeat-it) lists them, with the full commands.
 
 ## Licence
 
