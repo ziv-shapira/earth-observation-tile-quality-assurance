@@ -1,0 +1,33 @@
+# First run on real tiles
+
+Four real NASA HLS v2.0 tiles of one area on the eastern Mediterranean coast, checked on 29 December 2026 with the default policy (`default-3`, rules `0.3.0`).
+
+![Report for the four real tiles: each tile's image, the flagged areas, the verdict and the reasons](real-tiles.png)
+
+| Tile | Verdict | Why | Usable pixels |
+| --- | --- | --- | --- |
+| Landsat, 20 November 2026<br>`HLS.L30.T36RXV.2026324T081727.v2.0` | `FAIL` | 44.7% missing | 55.3% |
+| Sentinel-2, 10 December 2026<br>`HLS.S30.T36RXV.2026344T082331.v2.0` | `FAIL` | 78.4% cloud and shadow, 0.98% impossible values | 21.3% |
+| Landsat, 7 December 2026<br>`HLS.L30.T36RXV.2026341T081118.v2.0` | `WARN` | 52.7% cloud and shadow, 15.3% missing | 40.1% |
+| Sentinel-2, 23 October 2026<br>`HLS.S30.T36RXV.2026296T082011.v2.0` | `PASS` | No problems found | 100.0% |
+
+## What it shows
+
+- **The files work as they come.** Names, projection, grid and layers of all four passed R1 and R2.
+- **No false stripe or zero-gap alarms.** Fields, roads and the coastline did not set off R10 or R11.
+- **Cloud and coverage match the metadata.** The files list 0, 78, 53 and 0% cloud, in the order above. This is a check on the arithmetic, not on the cloud mask, because R6 reads the mask that comes with the tile.
+- **The missing-pixel limit may be too strict for Landsat.** The November tile is clear, but the satellite's path covered only 55% of it. That is normal for Landsat, yet the 30% limit blocks the tile.
+- **Impossible values appear around real clouds.** The cloudy Sentinel-2 tile has reflectance below −0.01 in 0.98% of its clear pixels.
+
+Four tiles are far too few for an accuracy figure, and nobody has labelled them independently.
+
+## Repeat it
+
+```powershell
+.venv\Scripts\python scripts\fetch_tiles.py
+.venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\real
+```
+
+The download is about 560 MB and needs no account. The output folder must be new or empty.
+
+Data: NASA HLS v2.0, [HLSS30](https://doi.org/10.5067/HLS/HLSS30.002) and [HLSL30](https://doi.org/10.5067/HLS/HLSL30.002), from the copy on [Microsoft's Planetary Computer](https://planetarycomputer.microsoft.com/).

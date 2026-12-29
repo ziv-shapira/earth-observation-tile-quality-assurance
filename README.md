@@ -54,7 +54,11 @@ If the same granule ID appears twice in a batch, the second record is named `<gr
 
 Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least one failed, `2` the run could not start. `WARN` does not block.
 
-## Accuracy
+## On real tiles
+
+A first run on four real tiles gave one `PASS`, one `WARN` and two `FAIL`, with no false stripe alarms. It also suggests that the missing-pixel limit is too strict for Landsat. See the [pictures and findings](docs/real-tiles.md).
+
+## Accuracy on simulated tiles
 
 Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run:
 
@@ -83,7 +87,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 ## Limits
 
-- **Not yet run on real HLS files.** All results so far are on simulated tiles.
+- **Only four real tiles so far.** The accuracy test uses simulated tiles.
 - **The thresholds are starting proposals.** They are not calibrated on labelled tiles, so there is no real-world accuracy figure yet.
 - R6 trusts the cloud mask that comes with HLS, so it inherits that mask's mistakes. Its bits follow [NASA's HLS tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
@@ -104,7 +108,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 - `eoqa simulate data\simulated` writes two full-size simulated tiles. Expect `PASS` for S30, and `WARN` for L30, which has an empty corner.
 - `python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
-- `python scripts\fetch_tiles.py` downloads two real tiles. It needs a free NASA Earthdata token.
+- `python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. It needs no account.
 
 ## Licence
 

@@ -12,18 +12,13 @@ spec.loader.exec_module(fetch_tiles)
 
 
 @pytest.fixture
-def server():
-    seen = {}
+def server(monkeypatch):
+    seen = []
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            seen[self.path] = self.headers.get("Authorization")
-            if self.path == "/start":
-                self.send_response(303)
-                self.send_header("Location", "/file")
-                self.end_headers()
-                return
-            body = b"II*\0data" if self.path == "/file" else b"<html>"
+            seen.append(self.path)
+            body = b"II*\0data" if self.path.startswith("/file") else b"<html>"
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -34,19 +29,27 @@ def server():
 
     httpd = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{httpd.server_port}", seen
+    url = f"http://127.0.0.1:{httpd.server_port}/"
+    monkeypatch.setattr(fetch_tiles, "STORAGE", url)
+    yield url, seen
     httpd.shutdown()
     httpd.server_close()
 
 
-def test_token_is_not_sent_after_a_redirect(server, tmp_path):
+def test_file_is_saved(server, tmp_path):
     url, seen = server
-    fetch_tiles.download(f"{url}/start", tmp_path / "a.tif", "secret")
+    fetch_tiles.download(f"{url}file", "key=1", tmp_path / "a.tif")
     assert (tmp_path / "a.tif").read_bytes() == b"II*\0data"
-    assert seen == {"/start": "Bearer secret", "/file": None}
+    assert seen == ["/file?key=1"]
 
 
-def test_sign_in_page_is_not_saved_as_a_tile(server, tmp_path):
-    with pytest.raises(fetch_tiles.DownloadError):
-        fetch_tiles.download(f"{server[0]}/login", tmp_path / "a.tif", "secret")
+def test_web_page_is_not_saved_as_a_tile(server, tmp_path):
+    with pytest.raises(fetch_tiles.DownloadError, match="not a GeoTIFF"):
+        fetch_tiles.download(f"{server[0]}page", "key=1", tmp_path / "a.tif")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_other_hosts_are_refused(server, tmp_path):
+    with pytest.raises(fetch_tiles.DownloadError, match="unexpected address"):
+        fetch_tiles.download("http://example.com/file", "key=1", tmp_path / "a.tif")
+    assert server[1] == list(tmp_path.iterdir()) == []
