@@ -52,7 +52,7 @@ R9 needs a folder of tiles of the same place from earlier years:
 .venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\season --baseline data\earlier
 ```
 
-For each pixel it takes the range of greenness (NDVI) seen within 20 days of the same date, in at least three earlier years. It then flags vegetated land that is well outside that range. Land counts as vegetated if its greenness reaches 0.3 in this tile or in an earlier one. Use several tiles per year, because clouds hide part of each one. Only the red, near-infrared and `Fmask` files are needed. Without `--baseline`, R9 is recorded as `NOT_RUN` and does not change the verdict.
+For each pixel it takes the range of greenness (NDVI) seen within 20 days of the same date, in at least three earlier years. It then flags vegetated land that is well outside that range, in patches of at least 3 x 3 pixels (90 m). Land counts as vegetated if its greenness reaches 0.3 in this tile or in an earlier one. Use several tiles per year, because clouds hide part of each one. Only the red, near-infrared and `Fmask` files are needed. Without `--baseline`, R9 is recorded as `NOT_RUN` and does not change the verdict.
 
 Floods, fires and harvests are real change, not bad data, so R9 only asks a person to look. On real tiles, it picked out [individual fields that had changed](docs/season.md).
 
@@ -71,11 +71,13 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 ## On real tiles
 
-Four real tiles gave one `PASS`, two `WARN` and one `FAIL`, with no false stripe alarms. The first run showed that the missing-pixel limit was too strict for Landsat, so Landsat now has its own. See the [pictures and findings](docs/real-tiles.md).
+**All the rules except R9,** on four real tiles from one area, gave one `PASS`, two `WARN` and one `FAIL`, with no false stripe alarms. The first run showed that the missing-pixel limit was too strict for Landsat, so Landsat now has its own. See the [pictures and findings](docs/real-tiles.md).
+
+**R9, the seasonal check,** ran on six real tiles from three areas: a dry area, French farmland and Italian farmland. All passed, with 3 to 8% of the vegetated land flagged. Only the Italian tile was new to the final version of the rule. See the [seasonal results](docs/season.md).
 
 ## Accuracy on simulated tiles
 
-Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run:
+Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run. The run used rules `0.3.0`. Rechecking 77 of those tiles with `0.7.0` gave the same verdicts and reasons. R9 is not part of this test.
 
 | Tiles | Flagged by this tool | Flagged by a 20% cloud filter |
 | --- | --- | --- |
@@ -102,11 +104,11 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 ## Limits
 
-- **Only four real tiles so far.** The accuracy test uses simulated tiles.
+- **Few real tiles so far:** four for the other rules and six for R9, one of them in both. The accuracy test uses simulated tiles.
 - **The thresholds are starting proposals.** They are not calibrated on labelled tiles, so there is no real-world accuracy figure yet.
 - R6 trusts the cloud mask that comes with HLS, so it inherits that mask's mistakes. Its bits follow [NASA's HLS tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
-- **R9 has been tried on five real tiles from two areas.** Ordinary crop changes flagged 4 to 8% of the vegetated land, close to the 10% limit, so expect some false alarms in farmland.
+- **R9 has not been tested on a tile known to be bad.** It ignores changes smaller than about 90 m, and its 10% limit is still a guess.
 - Percentages cover the whole tile, not an area of interest.
 
 ## Related tools
@@ -124,10 +126,10 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 - `eoqa simulate data\simulated` writes two full-size simulated tiles. Expect `PASS` for S30, and `WARN` for L30, which has an empty corner.
 - `python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
-- `python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account.
+- `python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account. The French and Italian tiles are listed in [season.md](docs/season.md).
 
 ## Licence
 
 The code and text are under the [Apache 2.0](LICENSE) licence. Copyright 2026 Ziv Shapira.
 
-That does not cover the satellite data. The tiles behind the pictures in [real-tiles.md](docs/real-tiles.md) and [season.md](docs/season.md) are NASA's HLS v2.0, made from Landsat data (USGS and NASA) and Sentinel-2 data (European Union and ESA). The pictures contain modified Copernicus Sentinel data 2022, 2025 and 2026. NASA, USGS and ESA do not endorse this project.
+That does not cover the satellite data. The tiles behind the pictures in [real-tiles.md](docs/real-tiles.md) and [season.md](docs/season.md) are NASA's HLS v2.0, made from Landsat data (USGS and NASA) and Sentinel-2 data (European Union and ESA). The pictures contain modified Copernicus Sentinel data 2022, 2023, 2025 and 2026. NASA, USGS and ESA do not endorse this project.
