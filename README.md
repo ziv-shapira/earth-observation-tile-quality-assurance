@@ -104,4 +104,4 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 ## Licence
 
-[MIT](LICENSE)
+[Apache 2.0](LICENSE). Copyright 2026 Ziv Shapira.

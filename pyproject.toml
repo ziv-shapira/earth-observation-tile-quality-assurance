@@ -7,7 +7,7 @@ name = "eoqa"
 version = "0.1.0"
 description = "Automatic quality gate for Earth observation tiles"
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["numpy>=2", "rasterio>=1.4"]
