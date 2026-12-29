@@ -10,6 +10,8 @@ Clouds, gaps and misplaced tiles quietly spoil maps and machine learning models.
 
 The command is called `eoqa`, short for Earth observation quality assurance. It reads NASA [HLS v2.0](https://hls.gsfc.nasa.gov/products-description/) tiles, from Sentinel-2 (S30) and Landsat (L30), with one GeoTIFF per layer.
 
+The [product requirements](docs/prd.md) cover the users, scope, rules, targets and what is not built yet.
+
 ## Try it
 
 You need Python 3.11 or later. No data or account is needed. In PowerShell:
