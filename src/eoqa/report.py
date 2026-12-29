@@ -27,14 +27,18 @@ RULE_NAMES = {
     "R5": "Saturated pixels",
     "R6": "Cloud and shadow",
     "R7": "Duplicates",
+    "R10": "Stripes",
+    "R11": "Unmarked gaps",
 }
 MEANING = {PASS: "ready to use", WARN: "needs a person to look", FAIL: "blocked"}
 # Painted in this order, so a later reason covers an earlier one.
 REASONS = {
+    "stripe": ("Stripe", (214, 88, 178)),
     "cloud": ("Cloud", (59, 130, 214)),
     "cloud_shadow": ("Cloud shadow", (122, 78, 163)),
     "saturated": ("Saturated", (240, 165, 0)),
     "impossible_value": ("Impossible value", (208, 32, 60)),
+    "zero_filled": ("Zeros not marked as missing", (0, 140, 130)),
     "missing": ("Missing", (70, 72, 78)),
 }
 
@@ -139,10 +143,11 @@ def _measured(check: dict) -> str:
     if "measured_pct" not in check:
         return check["detail"]
     # Show enough digits that a value just over a limit does not look equal to it.
-    return (
-        f"{check['measured_pct']:.4g}% "
-        f"(review above {check['warn_pct']:g}%, block above {check['fail_pct']:g}%)"
-    )
+    limits = f"review above {check['warn_pct']:g}%"
+    if "fail_pct" in check:
+        limits += f", block above {check['fail_pct']:g}%"
+    extra = f" {check['detail']}" if check["rule"] == "R10" and check["measured_pct"] else ""
+    return f"{check['measured_pct']:.4g}%{extra} ({limits})"
 
 
 def _figure(pixels: np.ndarray | None, caption: str, alt: str, missing: str, **encoding) -> str:

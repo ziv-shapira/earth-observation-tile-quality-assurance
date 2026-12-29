@@ -1,6 +1,7 @@
 """Plant known defects in simulated tiles and measure what the check catches.
 
-The definitions below were fixed before the first run. Do not tune them to the results.
+Fix the definitions below before a run, and do not tune them to its results. After changing a
+rule, use new seeds (--seed), so that the rule is not judged on tiles it was designed on.
 Writes docs/accuracy.md and docs/accuracy.json.
 """
 
@@ -26,24 +27,33 @@ POLICY = ROOT / "policies" / "default.toml"
 SIZE = 240
 BASELINE_CLOUD_PCT = 20
 
-# name: (what is planted, does a rule target it?)
+# name: (what is planted, the rule that targets it)
 DEFECTS = {
-    "heavy cloud": ("30–90% of the tile is cloud, correctly marked in the cloud mask", True),
-    "gap": ("3–50% of pixels missing, marked as missing", True),
-    "impossible values": ("0.01–5% of pixels negative or above 100% reflectance", True),
-    "saturation": ("0.1–10% of pixels saturated", True),
-    "missing band": ("one required file absent", True),
-    "cut-off file": ("one file truncated to 10–90% of its length", True),
-    "wrong map zone": ("neighbouring UTM zone in every file", True),
-    "band on another grid": ("one band's coordinates moved by one pixel", True),
-    "conflicting copy": ("same tile ID as another tile, different pixels", True),
-    "repeated tile": ("exact copy of another tile under a new date", True),
-    "unmarked cloud": ("10–50% cloud that the cloud mask does not show", False),
-    "zero-filled gap": ("3–50% of pixels lost but stored as 0, not as missing", False),
-    "shifted band": ("one band's image moved 1–5 pixels, coordinates unchanged", False),
-    "stripes": ("every 8th row 10–50% too dark in one band", False),
-    "wrong brightness": ("one band 10–30% too bright or too dark", False),
-    "swapped bands": ("red and green files exchanged", False),
+    "heavy cloud": ("30–90% of the tile is cloud, correctly marked in the cloud mask", "R6"),
+    "gap": ("3–50% of pixels missing, marked as missing", "R3"),
+    "impossible values": ("0.01–5% of pixels negative or above 100% reflectance", "R4"),
+    "saturation": ("0.1–10% of pixels saturated", "R5"),
+    "missing band": ("one required file absent", "R1"),
+    "cut-off file": ("one file truncated to 10–90% of its length", "R1"),
+    "wrong map zone": ("neighbouring UTM zone in every file", "R2"),
+    "band on another grid": ("one band's coordinates moved by one pixel", "R2"),
+    "conflicting copy": ("same tile ID as another tile, different pixels", "R7"),
+    "repeated tile": ("exact copy of another tile under a new date", "R7"),
+    "unmarked cloud": ("10–50% cloud that the cloud mask does not show", None),
+    "zero-filled gap": ("3–50% of pixels lost but stored as 0, not as missing", "R11"),
+    "shifted band": ("one band's image moved 1–5 pixels, coordinates unchanged", None),
+    "stripes": ("every 8th row 10–50% too dark in one band", "R10"),
+    "irregular stripes": (
+        "rows or columns 2–20% too dark or bright, 1–3 lines wide, every 5–40 lines",
+        "R10",
+    ),
+    "wide stripes": (
+        "rows or columns 5–20% too dark or bright, 4–8 lines wide, every 20–60 lines",
+        "R10",
+    ),
+    "zeros in one band": ("3–50% of pixels lost and stored as 0 in one band only", None),
+    "wrong brightness": ("one band 10–30% too bright or too dark", None),
+    "swapped bands": ("red and green files exchanged", None),
 }
 
 
@@ -86,10 +96,10 @@ def build(folder: Path, kind: str, seed: int) -> tuple[str, float]:
         crs = f"EPSG:{rng.choice([32635, 32637])}"
     elif kind == "unmarked cloud":
         layers["Fmask"][valid] &= 0b11110001
-    elif kind == "zero-filled gap":
+    elif kind in ("zero-filled gap", "zeros in one band"):
         lost = np.zeros_like(valid)
         lost[:, : round(rng.uniform(0.03, 0.50) * SIZE)] = True
-        for name in BANDS:
+        for name in BANDS if kind == "zero-filled gap" else (band,):
             layers[name][lost & valid] = 0
     elif kind == "shifted band":
         moved = np.roll(data, int(rng.integers(1, 6)), axis=int(rng.integers(0, 2)))
@@ -98,6 +108,15 @@ def build(folder: Path, kind: str, seed: int) -> tuple[str, float]:
         rows = np.zeros_like(valid)
         rows[::8] = True
         data[rows & valid] = (data[rows & valid] * (1 - rng.uniform(0.1, 0.5))).astype(np.int16)
+    elif kind in ("irregular stripes", "wide stripes"):
+        wide = kind == "wide stripes"
+        every = int(rng.integers(20, 61) if wide else rng.integers(5, 41))
+        width = int(rng.integers(4, 9) if wide else rng.integers(1, 4))
+        lines = np.zeros_like(valid)
+        lines[np.arange(SIZE) % every < min(width, every - 1)] = True
+        lines = lines if rng.random() < 0.5 else lines.T
+        gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.05 if wide else 0.02, 0.20)
+        data[lines & valid] = (data[lines & valid] * gain).astype(np.int16)
     elif kind == "wrong brightness":
         gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.1, 0.3)
         data[valid] = (data[valid] * gain).astype(np.int16)
@@ -165,7 +184,7 @@ def write_results(cases: list[dict], per_defect: int, good: int, out: Path) -> s
         return sum(r["baseline_flagged"] for r in rows)
 
     groups = {
-        target: [r for r in cases if r["kind"] != "good" and DEFECTS[r["kind"]][1] is target]
+        target: [r for r in cases if r["kind"] != "good" and bool(DEFECTS[r["kind"]][1]) is target]
         for target in (True, False)
     }
     clean = [r for r in cases if r["kind"] == "good"]
@@ -173,8 +192,8 @@ def write_results(cases: list[dict], per_defect: int, good: int, out: Path) -> s
     def table(target):
         rows = ["| Defect | What was planted | `FAIL` | `WARN` | Missed | Cloud filter caught |",
                 "| --- | --- | --- | --- | --- | --- |"]  # fmt: skip
-        for kind, (planted, targeted) in DEFECTS.items():
-            if targeted is target:
+        for kind, (planted, rule) in DEFECTS.items():
+            if bool(rule) is target:
                 mine = [r for r in cases if r["kind"] == kind]
                 n = Counter(r["status"] for r in mine)
                 rows.append(
@@ -216,7 +235,12 @@ It flagged {rate(simple(clean), len(clean))} of the good tiles.
 - Good tiles have 0–20% cloud and 0–3% missing pixels. Cloud shadow comes on top of the cloud.
 - Tiles with other defects have at most 10% cloud and 2% missing pixels, so that natural cloud
   does not get the credit.
-- The definitions were fixed before the first run, and the default policy was not changed.
+- The rules, limits and defect definitions were fixed before this run, on tiles with new seeds.
+- This is the third run. The first missed zero-filled gaps and stripes, so R11 and R10 were added.
+  The second showed that R10 missed stripes wider than one line, so it was extended to five.
+  Those rows show progress on known weaknesses, not a blind test.
+- Wide stripes were added as a harder variant before this run. Those 6 to 8 lines wide are beyond
+  what R10 looks for.
 - Simulated land has no water, snow, haze or steep terrain, where false alarms are most likely.
 
 Repeat it with `python scripts/evaluate.py`. The seeds are fixed. Every case is in
@@ -233,12 +257,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--per-defect", type=int, default=25)
     parser.add_argument("--good", type=int, default=200)
+    parser.add_argument("--seed", type=int, default=40_000_000, help="first seed")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path, default=ROOT / "docs")
     args = parser.parse_args()
-    plan = [("good", 100_000 + n) for n in range(args.good)]
+    plan = [("good", args.seed + 100_000 + n) for n in range(args.good)]
     for index, kind in enumerate(DEFECTS, 2):
-        plan += [(kind, index * 100_000 + n) for n in range(args.per_defect)]
+        plan += [(kind, args.seed + index * 100_000 + n) for n in range(args.per_defect)]
     with ProcessPoolExecutor(args.workers) as pool:
         cases = []
         for number, case in enumerate(pool.map(judge, plan, chunksize=4), 1):

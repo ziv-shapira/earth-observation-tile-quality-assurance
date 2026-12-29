@@ -34,10 +34,11 @@ def check(tmp_path, **granule):
 
 
 def setter(layer, count, value):
-    """Set the first count pixels of a layer in a 100 x 100 tile."""
+    """Set the first count pixels of one or more layers in a 100 x 100 tile."""
 
     def edit(layers):
-        layers[layer].reshape(-1)[:count] = value
+        for name in [layer] if isinstance(layer, str) else layer:
+            layers[name].reshape(-1)[:count] = value
 
     return edit
 
@@ -71,6 +72,10 @@ def test_clean_tile_passes_with_full_provenance(tmp_path):
         ("R5", "B04", 12000, 51, WARN),
         ("R5", "B04", 12000, 501, FAIL),
         ("R6", "Fmask", 1 << 1, 2000, PASS),
+        ("R11", BANDS, 0, 10, PASS),
+        ("R11", BANDS, 0, 11, WARN),
+        ("R11", BANDS, 0, 501, FAIL),
+        ("R11", "B04", 0, 501, PASS),
         ("R6", "Fmask", 1 << 1, 2001, WARN),
         ("R6", "Fmask", 1 << 3, 6001, FAIL),
         ("R6", "Fmask", 1 << 5, 6001, PASS),
@@ -91,21 +96,54 @@ def test_mask_marks_the_right_pixels_and_keeps_the_grid(tmp_path):
         layers["B04"][0, 2] = 12000
         layers["Fmask"][0, 3] = 1 << 1
         layers["Fmask"][0, 4] = 1 << 3
+        for band in BANDS:
+            layers[band][0, 5] = 0
 
     record, _ = check(tmp_path, edit=edit)
     with rasterio.open(tmp_path / "out" / record["mask"]) as mask:
         data, grid = mask.read(1), (mask.crs, mask.transform, mask.shape)
     with rasterio.open(tmp_path / "in" / f"{GID}.B04.tif") as source:
         assert grid == (source.crs, source.transform, source.shape)
-    assert data[0, :6].tolist() == [1, 2, 4, 8, 16, 0]
-    assert np.count_nonzero(data) == 5
-    assert record["score"] == round(100 * 9995 / 10000, 1)
+    assert data[0, :7].tolist() == [1, 2, 4, 8, 16, 32, 0]
+    assert np.count_nonzero(data) == 6
+    assert record["score"] == round(100 * 9994 / 10000, 1)
+
+
+def flat(layers):
+    """Even land with a step in brightness, as at the edge of a field."""
+    for band in BANDS:
+        layers[band][:] = 1000 + layers[band] % 50
+        layers[band][50:] *= 2
+
+
+@pytest.mark.parametrize(
+    ("lines", "gain", "status"),
+    [
+        (np.s_[::8], 0.9, WARN),
+        (np.s_[:, ::10], 1.1, WARN),
+        (np.s_[::8], 0.98, PASS),  # fainter than min_contrast
+        (np.s_[40:41], 0.5, PASS),  # one line is not a pattern
+        (np.arange(100) % 20 < 2, 0.9, WARN),
+        (np.arange(100) % 20 < 5, 1.1, WARN),
+        (np.arange(100) % 20 < 6, 0.9, PASS),  # wider than max_width
+        (np.ix_(np.arange(100) % 20 < 4, np.arange(100) < 57), 0.8, PASS),  # fields, not stripes
+        (np.s_[:], 0.5, PASS),
+    ],
+)
+def test_stripes(tmp_path, lines, gain, status):
+    def edit(layers):
+        flat(layers)
+        layers["B04"][lines] = (layers["B04"][lines] * gain).astype(np.int16)
+
+    record, checks = check(tmp_path, edit=edit)
+    assert record["status"] == checks["R10"]["status"] == status
+    assert "fail_pct" not in checks["R10"]
 
 
 def test_empty_tile_fails_without_dividing_by_zero(tmp_path):
     record, checks = check(tmp_path, edit=setter("B04", 10000, -9999))
     assert (record["status"], record["score"]) == (FAIL, 0.0)
-    assert [checks[r]["status"] for r in ("R4", "R5", "R6")] == [NOT_RUN] * 3
+    assert [checks[r]["status"] for r in ("R4", "R5", "R6", "R10")] == [NOT_RUN] * 4
 
 
 @pytest.mark.parametrize(
@@ -222,9 +260,9 @@ def test_empty_input_is_an_error(tmp_path):
         ("fail_pct = 30.0", "fail_pct = 3.0"),
         ("fail_pct = 30.0", "fial_pct = 30.0"),
         ("cloud_bits = [1]", "cloud_bits = [9]"),
-        ('"R6", "R7"]', '"R6", "R8"]'),
+        ('"R6", "R7", ', '"R6", "R8", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-1"', "version = "),
+        ('version = "default-3"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

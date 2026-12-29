@@ -2,10 +2,10 @@
 
 import hashlib
 import tomllib
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7")
+RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11")
 PRODUCTS = ("S30", "L30")
 
 
@@ -23,6 +23,13 @@ class Limits:
 class RangeLimits(Limits):
     min_reflectance: float
     max_reflectance: float
+
+
+@dataclass(frozen=True)
+class StripeLimits:
+    warn_pct: float
+    min_contrast: float
+    max_width: int
 
 
 @dataclass(frozen=True)
@@ -54,6 +61,8 @@ class Policy:
     r4: RangeLimits
     r5: Limits
     r6: Limits
+    r10: StripeLimits
+    r11: Limits
 
 
 def _expect_keys(table, expected, where):
@@ -102,6 +111,16 @@ def _limits(cls, table, where):
     return limits
 
 
+def _stripe_limits(table, where):
+    _expect_keys(table, [f.name for f in fields(StripeLimits)], where)
+    limits = StripeLimits(**{k: float(_number(v, f"{where}.{k}")) for k, v in table.items()})
+    if not 0 <= limits.warn_pct <= 100 or not 0 < limits.min_contrast < 1:
+        raise PolicyError(f"{where}: need warn_pct from 0 to 100 and min_contrast from 0 to 1")
+    if limits.max_width < 1 or limits.max_width != int(limits.max_width):
+        raise PolicyError(f"{where}: max_width must be a whole number, 1 or more")
+    return replace(limits, max_width=int(limits.max_width))
+
+
 def _product(table):
     _expect_keys(table, [f.name for f in fields(Product)], "product")
     bands, fmask = table["required_bands"], table["fmask"]
@@ -144,7 +163,7 @@ def load_policy(path: Path) -> Policy:
     if unknown := set(required) - set(RULES):
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
-    _expect_keys(rules, ["R3", "R4", "R5", "R6"], "rules")
+    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R10", "R11"], "rules")
     return Policy(
         version=data["version"],
         sha256=hashlib.sha256(raw).hexdigest(),
@@ -154,4 +173,6 @@ def load_policy(path: Path) -> Policy:
         r4=_limits(RangeLimits, rules["R4"], "rules.R4"),
         r5=_limits(Limits, rules["R5"], "rules.R5"),
         r6=_limits(Limits, rules["R6"], "rules.R6"),
+        r10=_stripe_limits(rules["R10"], "rules.R10"),
+        r11=_limits(Limits, rules["R11"], "rules.R11"),
     )

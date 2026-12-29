@@ -36,6 +36,8 @@ Then open `out\sample\report.html`. Four of the six sample tiles are bad on purp
 | R5 | Saturated pixels | 0.5% | 5% | Non-missing pixels |
 | R6 | Cloud and cloud shadow | 20% | 60% | Non-missing pixels |
 | R7 | Duplicates within the batch | | | |
+| R10 | Stripes: bands of 1 to 5 rows or columns brighter or darker than the land on both sides | 2% | Never | Rows or columns |
+| R11 | Zeros in every band, not marked as missing | 0.1% | 5% | All pixels |
 
 The most severe result sets the verdict. The limits live in [`policies/default.toml`](policies/default.toml).
 
@@ -54,17 +56,19 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 ## Accuracy
 
-Measured on 600 simulated tiles with known defects, with definitions fixed before the first run:
+Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run:
 
 | Tiles | Flagged by `eoqa` | Flagged by a 20% cloud filter |
 | --- | --- | --- |
-| 250 with defects the rules target | 230 (92%) | 25 (10%) |
-| 150 with defects no rule targets yet | 0 | 0 |
-| 200 good tiles | 34 (17%), all `WARN` | 1 (0.5%) |
+| 350 with defects the rules target | 303 (87%) | 25 (7%) |
+| 125 with defects no rule targets yet | 0 | 0 |
+| 200 good tiles | 35 (18%), all `WARN` | 1 (0.5%) |
 
-- **Misses among targeted defects:** all 20 were mild cases of impossible values or saturation, below the `WARN` limits.
-- **Blind spots:** cloud missing from the cloud mask, gaps stored as zeros, shifted bands, stripes, wrong brightness and swapped bands.
-- **False alarms:** all 34 were cloudy but usable tiles, where cloud plus shadow passed 20%. None was blocked.
+- **Added after earlier runs:** R11 for zero-filled gaps and R10 for stripes. On new tiles they caught all 25 zero-filled gaps, all 25 regular stripe patterns and 19 of 25 irregular ones.
+- **Weak spot:** R10 does not see stripes wider than 5 lines. It missed all 19 of those, some with strong contrast. Allowing wider bands flagged good tiles during development.
+- **Other misses:** 21 mild gaps, impossible values and saturation, below the `WARN` limits.
+- **Blind spots:** cloud missing from the cloud mask, shifted bands, zeros in one band only, wrong brightness and swapped bands.
+- **False alarms:** 34 were cloudy but usable tiles, where cloud plus shadow passed 20%. R10 mistook fields for stripes in one. None was blocked.
 
 This is not real-world accuracy: the tiles and the mix of defects are artificial. See the [full results and method](docs/accuracy.md).
 

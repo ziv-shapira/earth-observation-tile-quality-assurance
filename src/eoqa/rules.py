@@ -1,4 +1,4 @@
-"""Rules R1 to R7. Each returns a Check; none of them writes files."""
+"""Rules R1 to R7, R10 and R11. Each returns a Check; none of them writes files."""
 
 import hashlib
 from collections import defaultdict
@@ -14,7 +14,21 @@ from .policy import Limits, Policy
 PASS, WARN, FAIL, NOT_RUN = "PASS", "WARN", "FAIL", "NOT_RUN"
 SEVERITY = {PASS: 0, WARN: 1, FAIL: 2}
 
-MASK_BITS = {"missing": 0, "impossible_value": 1, "saturated": 2, "cloud": 3, "cloud_shadow": 4}
+PIXEL_RULES = ("R3", "R4", "R5", "R6", "R10", "R11")
+
+MASK_BITS = {
+    "missing": 0,
+    "impossible_value": 1,
+    "saturated": 2,
+    "cloud": 3,
+    "cloud_shadow": 4,
+    "zero_filled": 5,
+    "stripe": 6,
+}
+
+STRIPE_SAMPLES = 250  # pixels compared along each line
+STRIPE_MIN_PIXELS = 30  # fewer clear pixels than this say nothing about a line
+STRIPE_AGREEMENT = 0.6  # share of pixels that must change alike at a wide band's edge
 
 
 @dataclass(frozen=True)
@@ -98,8 +112,85 @@ def _share(rule: str, what: str, bad: int, total: int, limits: Limits) -> Check:
     return Check(rule, status, what, round(pct, 4), limits.warn_pct, limits.fail_pct)
 
 
+def _row_jumps(values: np.ndarray, usable: np.ndarray, contrast: float) -> tuple:
+    """Where brightness jumps from one row to the next.
+
+    Returns, for each pair of neighbouring rows, the direction of a real jump (1, -1 or 0),
+    whether most pixels agree on it, and whether there were enough pixels to judge.
+    """
+    usable = usable & (values > 0)
+    logs = np.log(np.where(usable, values, 1).astype(np.float32))
+    step = np.where(usable[1:] & usable[:-1], logs[1:] - logs[:-1], np.nan)
+    count = np.isfinite(step).sum(axis=1)
+    enough = count >= STRIPE_MIN_PIXELS
+    jump, agreed = np.zeros(len(step), int), np.zeros(len(step), bool)
+    if enough.any():
+        step, count = step[enough], count[enough]
+        middle = np.nanmedian(step, axis=1)
+        spread = 1.4826 * np.nanmedian(np.abs(step - middle[:, None]), axis=1)
+        noise = 1.2533 * spread / np.sqrt(count)  # standard error of the median
+        real = np.abs(middle) > np.maximum(np.log1p(contrast), 4 * noise)
+        jump[enough] = np.where(real, np.sign(middle), 0)
+        # Unchanged pixels wobble both ways, so only those with half the typical change count.
+        same = (step * np.sign(middle)[:, None] > np.abs(middle)[:, None] / 2).sum(axis=1)
+        agreed[enough] = same >= STRIPE_AGREEMENT * count
+    return jump, agreed, enough
+
+
+def _striped_rows(
+    values: np.ndarray, usable: np.ndarray, contrast: float, max_width: int
+) -> tuple[np.ndarray, bool]:
+    """Rows in bands that start with a jump and end with the opposite jump.
+
+    A row of fields can look like a wide band, but its pixels change by different amounts and
+    in different directions. So a band wider than one row also needs most pixels to agree.
+    Returns a flag per row, and whether there were enough pixels to judge any row.
+    """
+    jump, agreed, enough = _row_jumps(values, usable, contrast)
+    striped = np.zeros(len(values), bool)
+    # Narrow bands first, and each jump is used once: otherwise the land between two bands
+    # would count as a band too.
+    for width in range(1, max_width + 1):
+        for start in np.flatnonzero(jump[:-width]):
+            end = start + width
+            if jump[start] == -jump[end] != 0 and not jump[start + 1 : end].any():
+                striped[start + 1 : end + 1] = True
+                jump[start] = jump[end] = 0
+        if width == 1:
+            jump[~agreed] = 0
+    return striped, bool((enough[1:] & enough[:-1]).any())
+
+
+def _check_stripes(samples: dict, clear: np.ndarray, policy: Policy) -> tuple[Check, np.ndarray]:
+    """R10. samples maps a band to (some columns of every row, some rows of every column)."""
+    limits, marked = policy.r10, np.zeros(clear.shape, bool)
+    skip = _stripe_steps(clear.shape)
+    worst, where, judged = 0.0, "", False
+    for band, by_direction in samples.items():
+        for direction, values in zip(("rows", "columns"), by_direction, strict=True):
+            usable = clear[:, :: skip[1]] if direction == "rows" else clear[:: skip[0]].T
+            striped, enough = _striped_rows(
+                values, usable, limits.min_contrast, limits.max_width
+            )
+            judged |= enough
+            if direction == "rows":
+                marked[striped] = True
+            else:
+                marked[:, striped] = True
+            if (pct := 100 * striped.mean()) > worst:
+                worst, where = pct, f"striped {direction}, worst in {band}"
+    if not judged:
+        return Check("R10", NOT_RUN, "too few clear pixels to look for stripes"), marked
+    status = WARN if worst > limits.warn_pct else PASS
+    return Check("R10", status, where or "stripes", round(worst, 4), limits.warn_pct), marked
+
+
+def _stripe_steps(shape: tuple) -> tuple[int, int]:
+    return tuple(max(1, side // STRIPE_SAMPLES) for side in shape)
+
+
 def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
-    """R3 to R6. Raises RasterioError or OSError if pixels cannot be read."""
+    """R3 to R6, R10 and R11. Raises RasterioError or OSError if pixels cannot be read."""
     product, r4 = policy.product, policy.r4
     digest = hashlib.sha256()
 
@@ -114,6 +205,8 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     missing = fmask == product.fmask.fill_value
     saturated = np.zeros(fmask.shape, bool)
     impossible = np.zeros(fmask.shape, bool)
+    zero = np.ones(fmask.shape, bool)
+    samples, skip = {}, _stripe_steps(fmask.shape)
     low, high = r4.min_reflectance / product.scale, r4.max_reflectance / product.scale
     for band in product.required_bands[granule.product]:
         data, nodata = read(band)
@@ -122,8 +215,11 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
             missing |= data == nodata
         saturated |= data == product.saturated_value
         impossible |= (data < low) | (data > high)
+        zero &= data == 0
+        samples[band] = (data[:, :: skip[1]].copy(), data[:: skip[0]].T.copy())
 
-    valid = ~missing
+    zero &= ~missing
+    valid = ~missing & ~zero
     saturated &= valid
     cloud = _any_bit(fmask, product.fmask.cloud_bits) & valid
     shadow = _any_bit(fmask, product.fmask.shadow_bits) & valid
@@ -133,14 +229,18 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
 
     n_valid, n_clear = int(valid.sum()), int(clear.sum())
     n_impossible = int(impossible.sum())
+    stripes, striped = _check_stripes(samples, clear, policy)
     checks = [
         _share("R3", "missing pixels", int(missing.sum()), missing.size, policy.r3),
         _share("R4", "impossible reflectance in clear pixels", n_impossible, n_clear, r4),
         _share("R5", "saturated pixels", int(saturated.sum()), n_valid, policy.r5),
         _share("R6", "cloud and cloud shadow", int(cloudy.sum()), n_valid, policy.r6),
+        stripes,
+        _share("R11", "zeros not marked as missing", int(zero.sum()), zero.size, policy.r11),
     ]
     mask = np.zeros(fmask.shape, np.uint8)
-    layers = dict(zip(MASK_BITS, (missing, impossible, saturated, cloud, shadow), strict=True))
+    reasons = (missing, impossible, saturated, cloud, shadow, zero, striped & clear)
+    layers = dict(zip(MASK_BITS, reasons, strict=True))
     for name, bit in MASK_BITS.items():
         mask |= layers[name].astype(np.uint8) << bit
     score = round(100 * (n_clear - n_impossible) / mask.size, 1)

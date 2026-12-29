@@ -21,6 +21,7 @@ from .rules import (
     MASK_BITS,
     NOT_RUN,
     PASS,
+    PIXEL_RULES,
     WARN,
     Check,
     PixelResult,
@@ -75,7 +76,7 @@ def _write_mask(path: Path, result: PixelResult, grid: tuple) -> str:
 def _inspect(granule: Granule, name: str, policy: Policy, mask_dir: Path) -> _Tile:
     files, grids = check_files(granule, policy)
     grid = next(iter(grids.values()), None)
-    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in ("R3", "R4", "R5", "R6")]
+    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in PIXEL_RULES]
     if files.status == FAIL:
         return _Tile(granule, name, [files, Check("R2", NOT_RUN, "stopped by R1"), *skipped], grid)
     position = check_grid(granule, grids, policy)
