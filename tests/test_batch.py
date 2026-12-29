@@ -1,0 +1,232 @@
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+import rasterio
+from rasterio.crs import CRS
+
+from eoqa.batch import BatchError, run_batch
+from eoqa.cli import main
+from eoqa.granule import utm_zone
+from eoqa.policy import PolicyError, load_policy
+from eoqa.rules import FAIL, NOT_RUN, PASS, WARN, Check, decide
+from eoqa.synth import BANDS, granule_id, write_granule, write_sample_batch
+
+POLICY = Path(__file__).parents[1] / "policies" / "default.toml"
+GID = granule_id()
+
+
+def check(tmp_path, **granule):
+    """Run one granule and return (record, {rule: check})."""
+    write_granule(tmp_path / "in", GID, **granule)
+    run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+    record = json.loads((tmp_path / "out" / "records" / f"{GID}.json").read_text("utf-8"))
+    return record, {c["rule"]: c for c in record["checks"]}
+
+
+def setter(layer, count, value):
+    """Set the first count pixels of a layer in a 100 x 100 tile."""
+
+    def edit(layers):
+        layers[layer].reshape(-1)[:count] = value
+
+    return edit
+
+
+def test_clean_tile_passes_with_full_provenance(tmp_path):
+    record, checks = check(tmp_path)
+    assert (record["status"], record["score"], record["reasons"]) == (PASS, 100.0, [])
+    assert {c["status"] for c in checks.values()} == {PASS}
+    provenance = record["provenance"]
+    source = tmp_path / "in" / provenance["inputs"]["B04"]["file"]
+    assert provenance["inputs"]["B04"]["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    mask = tmp_path / "out" / record["mask"]
+    assert provenance["mask_sha256"] == hashlib.sha256(mask.read_bytes()).hexdigest()
+    assert provenance["policy_sha256"] and provenance["rules_version"] and provenance["run_at"]
+
+
+# Each limit is tested at the limit and one pixel past it, in a tile of 10,000 pixels.
+@pytest.mark.parametrize(
+    ("rule", "layer", "value", "count", "status"),
+    [
+        ("R3", "B04", -9999, 500, PASS),
+        ("R3", "B04", -9999, 501, WARN),
+        ("R3", "B04", -9999, 3000, WARN),
+        ("R3", "B04", -9999, 3001, FAIL),
+        ("R3", "Fmask", 255, 3001, FAIL),
+        ("R4", "B04", -500, 10, PASS),
+        ("R4", "B04", -500, 11, WARN),
+        ("R4", "B04", 11000, 100, WARN),
+        ("R4", "B04", 11000, 101, FAIL),
+        ("R5", "B04", 12000, 50, PASS),
+        ("R5", "B04", 12000, 51, WARN),
+        ("R5", "B04", 12000, 501, FAIL),
+        ("R6", "Fmask", 1 << 1, 2000, PASS),
+        ("R6", "Fmask", 1 << 1, 2001, WARN),
+        ("R6", "Fmask", 1 << 3, 6001, FAIL),
+        ("R6", "Fmask", 1 << 5, 6001, PASS),
+    ],
+)
+def test_pixel_limits(tmp_path, rule, layer, value, count, status):
+    record, checks = check(tmp_path, edit=setter(layer, count, value))
+    assert checks[rule]["status"] == status
+    assert record["status"] == status
+    assert record["reasons"] == ([] if status == PASS else [rule])
+
+
+def test_mask_marks_the_right_pixels_and_keeps_the_grid(tmp_path):
+    def edit(layers):
+        layers["B02"][0, 0] = -9999
+        layers["B03"][0, 1] = -500
+        layers["B04"][0, 2] = 12000
+        layers["Fmask"][0, 3] = 1 << 1
+        layers["Fmask"][0, 4] = 1 << 3
+
+    record, _ = check(tmp_path, edit=edit)
+    with rasterio.open(tmp_path / "out" / record["mask"]) as mask:
+        data, grid = mask.read(1), (mask.crs, mask.transform, mask.shape)
+    with rasterio.open(tmp_path / "in" / f"{GID}.B04.tif") as source:
+        assert grid == (source.crs, source.transform, source.shape)
+    assert data[0, :6].tolist() == [1, 2, 4, 8, 16, 0]
+    assert np.count_nonzero(data) == 5
+    assert record["score"] == round(100 * 9995 / 10000, 1)
+
+
+def test_empty_tile_fails_without_dividing_by_zero(tmp_path):
+    record, checks = check(tmp_path, edit=setter("B04", 10000, -9999))
+    assert (record["status"], record["score"]) == (FAIL, 0.0)
+    assert [checks[r]["status"] for r in ("R4", "R5", "R6")] == [NOT_RUN] * 3
+
+
+@pytest.mark.parametrize(
+    ("skip", "status"), [(("VZA",), WARN), (("B04",), FAIL), (("Fmask",), FAIL)]
+)
+def test_missing_layers(tmp_path, skip, status):
+    record, checks = check(tmp_path, skip=skip)
+    assert record["status"] == checks["R1"]["status"] == status
+    assert skip[0] in checks["R1"]["detail"]
+
+
+def test_wrong_band_type_fails(tmp_path):
+    def edit(layers):
+        layers["B04"] = layers["B04"].astype(np.float32)
+
+    assert check(tmp_path, edit=edit)[1]["R1"]["status"] == FAIL
+
+
+@pytest.mark.parametrize("grid", [{"crs": "EPSG:32637"}, {"crs": "EPSG:3857"}, {"resolution": 10}])
+def test_wrong_grid_fails_with_zero_score(tmp_path, grid):
+    record, checks = check(tmp_path, **grid)
+    assert (record["status"], record["score"], record["mask"]) == (FAIL, 0.0, None)
+    assert checks["R2"]["status"] == FAIL
+    assert record["reasons"] == ["R2"]
+
+
+def test_utm_is_recognised_without_an_epsg_code():
+    text = "+proj=tmerc +lat_0=0 +lon_0=33 +k=0.9996 +x_0=500000 +y_0=0 +ellps=WGS84 +units=m"
+    crs = CRS.from_string(text)
+    assert crs.to_epsg() != 32636
+    assert utm_zone(crs) == 36
+    assert utm_zone(CRS.from_epsg(3857)) is None
+
+
+@pytest.mark.parametrize("damage", ["garbage", "truncated"])
+def test_unreadable_file_does_not_stop_the_batch(tmp_path, damage):
+    source = write_granule(tmp_path / "in", granule_id(1), seed=1)
+    write_granule(source, granule_id(4), seed=2)
+    bad = source / f"{granule_id(1)}.B04.tif"
+    raw = bad.read_bytes()
+    bad.write_bytes(b"not a tiff" if damage == "garbage" else raw[: len(raw) // 2])
+    result = run_batch(source, tmp_path / "out", load_policy(POLICY))
+    tiles = [f["properties"] for f in result["features"]]
+    assert [t["status"] for t in tiles] == [FAIL, PASS]
+    assert tiles[0]["reasons"] == ["R1"]
+
+
+@pytest.mark.parametrize(
+    ("second_id", "second_seed", "status"),
+    [(granule_id(4), 1, WARN), (granule_id(1), 1, WARN), (granule_id(1), 2, FAIL)],
+)
+def test_duplicates(tmp_path, second_id, second_seed, status):
+    write_granule(tmp_path / "in" / "a", granule_id(1), seed=1)
+    write_granule(tmp_path / "in" / "b", second_id, seed=second_seed)
+    result = run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+    tiles = [f["properties"] for f in result["features"]]
+    assert [(t["status"], t["reasons"]) for t in tiles] == [(status, ["R7"])] * 2
+    assert len({t["record"] for t in tiles}) == 2
+    assert all((tmp_path / "out" / t["record"]).is_file() for t in tiles)
+
+
+def test_required_rule_that_did_not_run_is_a_warning():
+    checks = [Check("R1", PASS, ""), Check("R4", NOT_RUN, "")]
+    assert decide(checks, ("R1", "R4")) == WARN
+    assert decide(checks, ("R1",)) == PASS
+
+
+def test_rerun_gives_the_same_verdicts_and_masks(tmp_path):
+    write_sample_batch(tmp_path / "in")
+    runs = []
+    for name in ("one", "two"):
+        run_batch(tmp_path / "in", tmp_path / name, load_policy(POLICY))
+        records = [
+            json.loads(p.read_text("utf-8"))
+            for p in sorted((tmp_path / name / "records").iterdir())
+        ]
+        for record in records:
+            del record["provenance"]["run_at"]
+        runs.append(records)
+    assert runs[0] == runs[1]
+
+
+def test_summary_footprints_are_in_degrees(tmp_path):
+    write_granule(tmp_path / "in", GID)
+    (tmp_path / "in" / "other.tif").write_bytes(b"")
+    run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+    summary = json.loads((tmp_path / "out" / "summary.geojson").read_text("utf-8"))
+    lon, lat = summary["features"][0]["geometry"]["coordinates"][0][0]
+    assert 33 < lon < 36 and 31 < lat < 32
+    assert summary["summary"]["unrecognised_files"] == ["other.tif"]
+
+
+def test_exit_codes(tmp_path, capsys):
+    good, bad = tmp_path / "good", tmp_path / "bad"
+    write_granule(good, GID)
+    write_sample_batch(bad)
+    policy = ["--policy", str(POLICY), "--out"]
+    assert main(["check", str(good), *policy, str(tmp_path / "o1")]) == 0
+    assert main(["check", str(bad), *policy, str(tmp_path / "o2")]) == 1
+    assert "1 PASS, 1 WARN, 4 FAIL" in capsys.readouterr().out
+    assert main(["check", str(good), *policy, str(tmp_path / "o1")]) == 2
+    assert main(["check", str(tmp_path / "nowhere"), *policy, str(tmp_path / "o3")]) == 2
+
+
+def test_empty_input_is_an_error(tmp_path):
+    (tmp_path / "in").mkdir()
+    with pytest.raises(BatchError):
+        run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("fail_pct = 30.0", "fail_pct = 3.0"),
+        ("fail_pct = 30.0", "fial_pct = 30.0"),
+        ("cloud_bits = [1]", "cloud_bits = [9]"),
+        ('"R6", "R7"]', '"R6", "R8"]'),
+        ("fail_pct = 60.0", "fail_pct = nan"),
+        ('version = "default-1"', "version = "),
+    ],
+)
+def test_invalid_policy_is_refused(tmp_path, old, new):
+    text = POLICY.read_text("utf-8")
+    assert old in text
+    path = tmp_path / "policy.toml"
+    path.write_text(text.replace(old, new, 1), "utf-8")
+    with pytest.raises(PolicyError):
+        load_policy(path)
+
+
+def test_default_policy_matches_the_sample_bands():
+    assert load_policy(POLICY).product.required_bands["S30"] == BANDS
