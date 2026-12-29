@@ -277,7 +277,7 @@ def test_empty_input_is_an_error(tmp_path):
         ("cloud_bits = [1]", "cloud_bits = [9]"),
         ('"R6", "R7", ', '"R6", "R8", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-5"', "version = "),
+        ('version = "default-6"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

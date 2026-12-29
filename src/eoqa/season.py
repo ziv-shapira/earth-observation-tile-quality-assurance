@@ -19,6 +19,7 @@ from .rules import NOT_RUN, PASS, WARN, Check, any_bit
 RED = "B04"  # in both products
 NEAR_INFRARED = {"S30": "B8A", "L30": "B05"}
 MIN_COVERAGE = 0.5  # share of the clear land that needs a baseline before R9 says anything
+MIN_VEGETATED = 0.01  # with less of the land vegetated, a few fields would decide the result
 DAYS_PER_YEAR = 365.2425
 
 
@@ -55,6 +56,26 @@ def _greenness(granule: Granule, policy: Policy) -> tuple[np.ndarray, np.ndarray
     red, near = red.astype(np.float32), near.astype(np.float32)
     ndvi = np.divide(near - red, near + red, out=np.zeros_like(red), where=usable)
     return ndvi, usable, grids[0]
+
+
+def _without_thin_parts(flagged: np.ndarray) -> np.ndarray:
+    """Keep only pixels that belong to a fully flagged square of 3 x 3 pixels (90 m).
+
+    Small shifts between images flag lines one or two pixels wide along the edges of fields.
+    """
+    height, width = flagged.shape
+    kept = np.zeros_like(flagged)
+    if height < 3 or width < 3:
+        return kept
+    parts = [
+        (slice(row, height - 2 + row), slice(column, width - 2 + column))
+        for row in range(3)
+        for column in range(3)
+    ]
+    whole = np.logical_and.reduce([flagged[part] for part in parts])
+    for part in parts:
+        kept[part] |= whole
+    return kept
 
 
 class Baseline:
@@ -130,8 +151,15 @@ class Baseline:
                 f"earlier years, needs {100 * MIN_COVERAGE:.0f}%"
             )
             return Check("R9", NOT_RUN, detail), flagged, used
-        flagged = known & ((now < low - limits.margin) | (now > high + limits.margin))
-        pct = 100 * int(flagged.sum()) / n_known
+        vegetated = known & (np.maximum(now, high) >= limits.min_greenness)
+        n_vegetated = int(vegetated.sum())
+        if n_vegetated < MIN_VEGETATED * n_known:
+            detail = f"under {100 * MIN_VEGETATED:g}% of the clear land is vegetated"
+            return Check("R9", NOT_RUN, detail), flagged, used
+        greener = vegetated & (now > high + limits.margin)
+        browner = vegetated & (now < low - limits.margin)
+        flagged = _without_thin_parts(greener) | _without_thin_parts(browner)
+        pct = 100 * int(flagged.sum()) / n_vegetated
         status = WARN if pct > limits.warn_pct else PASS
-        detail = f"of clear land is unusual for the season, against {len(used)} earlier tiles"
+        detail = f"of vegetated land is unusual for the season, against {len(used)} earlier tiles"
         return Check("R9", status, detail, round(pct, 4), limits.warn_pct), flagged, used

@@ -1,5 +1,5 @@
 # Starting proposals. Calibrate on labelled tiles before relying on them.
-version = "default-5"
+version = "default-6"
 
 # A listed rule that cannot run makes the tile at least WARN.
 required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11"]
@@ -51,12 +51,14 @@ fail_pct = 5.0
 warn_pct = 20.0
 fail_pct = 60.0
 
-# Percentage of clear land whose greenness (NDVI) is more than margin outside the range seen
+# Percentage of vegetated land whose greenness (NDVI) is more than margin outside the range seen
 # within window_days of the same date in at least min_years earlier years. Never fails a tile
-# alone. Runs only with --baseline, so it is not in required_rules.
+# alone. Runs only with --baseline, so it is not in required_rules. Land is vegetated if its
+# greenness reaches min_greenness in this tile or in an earlier one, so burnt land still counts.
 [rules.R9]
 warn_pct = 10.0
 margin = 0.1
+min_greenness = 0.3
 window_days = 20
 min_years = 3
 

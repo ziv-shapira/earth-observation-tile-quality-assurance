@@ -36,7 +36,7 @@ Then open `out\sample\report.html`. Four of the six sample tiles are bad on purp
 | R5 | Saturated pixels | 0.5% | 5% | Non-missing pixels |
 | R6 | Cloud and cloud shadow | 20% | 60% | Non-missing pixels |
 | R7 | Duplicates within the batch | | | |
-| R9 | Season: greenness outside its usual range for the time of year. Optional | 10% | Never | Clear land |
+| R9 | Season: greenness outside its usual range for the time of year. Optional | 10% | Never | Vegetated land |
 | R10 | Stripes: bands of 1 to 5 rows or columns brighter or darker than the land on both sides | 2% | Never | Rows or columns |
 | R11 | Zeros in every band, not marked as missing | 0.1% | 5% | All pixels |
 
@@ -52,9 +52,9 @@ R9 needs a folder of tiles of the same place from earlier years:
 .venv\Scripts\eoqa check data\real --policy policies\default.toml --out out\season --baseline data\earlier
 ```
 
-For each pixel it takes the range of greenness (NDVI) seen within 20 days of the same date, in at least three earlier years. It then flags clear land that is well outside that range. Use several tiles per year, because clouds hide part of each one. Only the red, near-infrared and `Fmask` files are needed. Without `--baseline`, R9 is recorded as `NOT_RUN` and does not change the verdict.
+For each pixel it takes the range of greenness (NDVI) seen within 20 days of the same date, in at least three earlier years. It then flags vegetated land that is well outside that range. Land counts as vegetated if its greenness reaches 0.3 in this tile or in an earlier one. Use several tiles per year, because clouds hide part of each one. Only the red, near-infrared and `Fmask` files are needed. Without `--baseline`, R9 is recorded as `NOT_RUN` and does not change the verdict.
 
-Floods, fires and harvests are real change, not bad data, so R9 only asks a person to look. On a real tile, it picked out [individual fields that had changed](docs/season.md).
+Floods, fires and harvests are real change, not bad data, so R9 only asks a person to look. On real tiles, it picked out [individual fields that had changed](docs/season.md).
 
 ## What you get
 
@@ -106,7 +106,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - **The thresholds are starting proposals.** They are not calibrated on labelled tiles, so there is no real-world accuracy figure yet.
 - R6 trusts the cloud mask that comes with HLS, so it inherits that mask's mistakes. Its bits follow [NASA's HLS tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
-- **R9 has been tried on one dry area only.** It found real changes in crops, but they were under 2% of the land, so the 10% limit is still a guess.
+- **R9 has been tried on five real tiles from two areas.** Ordinary crop changes flagged 4 to 8% of the vegetated land, close to the 10% limit, so expect some false alarms in farmland.
 - Percentages cover the whole tile, not an area of interest.
 
 ## Related tools
@@ -130,4 +130,4 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 
 The code and text are under the [Apache 2.0](LICENSE) licence. Copyright 2026 Ziv Shapira.
 
-That does not cover the satellite data. The tiles behind the pictures in [real-tiles.md](docs/real-tiles.md) and [season.md](docs/season.md) are NASA's HLS v2.0, made from Landsat data (USGS and NASA) and Sentinel-2 data (European Union and ESA). The pictures contain modified Copernicus Sentinel data 2025 and 2026. NASA, USGS and ESA do not endorse this project.
+That does not cover the satellite data. The tiles behind the pictures in [real-tiles.md](docs/real-tiles.md) and [season.md](docs/season.md) are NASA's HLS v2.0, made from Landsat data (USGS and NASA) and Sentinel-2 data (European Union and ESA). The pictures contain modified Copernicus Sentinel data 2022, 2025 and 2026. NASA, USGS and ESA do not endorse this project.

@@ -29,6 +29,7 @@ class RangeLimits(Limits):
 class SeasonLimits:
     warn_pct: float
     margin: float
+    min_greenness: float
     window_days: float
     min_years: int
 
@@ -126,12 +127,14 @@ def _season_limits(table, where):
     limits = SeasonLimits(
         **{
             k: float(_number(table[k], f"{where}.{k}"))
-            for k in ("warn_pct", "margin", "window_days")
+            for k in ("warn_pct", "margin", "min_greenness", "window_days")
         },
         min_years=_integer(table["min_years"], f"{where}.min_years"),
     )
     if not 0 <= limits.warn_pct <= 100 or not 0 <= limits.margin <= 2:
         raise PolicyError(f"{where}: need warn_pct from 0 to 100 and margin from 0 to 2")
+    if not -1 <= limits.min_greenness < 1:
+        raise PolicyError(f"{where}: min_greenness must be from -1 to below 1")
     if not 0 <= limits.window_days <= 180 or not 1 <= limits.min_years <= 50:
         raise PolicyError(f"{where}: need window_days from 0 to 180 and min_years from 1 to 50")
     return limits
