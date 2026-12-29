@@ -4,7 +4,7 @@
 
 The tool gives every satellite tile in a batch one verdict, `PASS`, `WARN` or `FAIL`, with the reason and a full provenance record. Bad tiles are stopped before they reach model training or reports.
 
-**Built so far:** F1–F8, and F9 except for rule R8. F10–F12 are not built. The success metrics have not been measured on labelled real tiles. See the [accuracy on simulated tiles](accuracy.md).
+**Built so far:** F1–F9. F10–F12 are not built. The success metrics have not been measured on labelled real tiles. See the [accuracy on simulated tiles](accuracy.md).
 
 ## Problem and users
 
@@ -62,13 +62,14 @@ The most severe rule result sets the tile’s status. All thresholds are startin
 | R5 | Saturated pixels | Over 0.5% | Over 5% |
 | R6 | Cloud and cloud shadow | Over 20% | Over 60% |
 | R7 | Duplicates | Same content as another tile | Same ID, different content |
-| R8 | Shift against the baseline | Over 0.5 pixel | Over 1 pixel |
+| R8 | Shift of the image against earlier tiles | Over 0.5 pixel | Over 1 pixel |
 | R9 | Greenness outside its usual range for the season | Over 10% of vegetated land | – |
 | R10 | Stripes: bands of 1–5 rows or columns brighter or darker than the land on both sides | Over 2% of rows or columns | – |
 | R11 | Zeros in every band, not marked as missing | Over 0.1% | Over 5% |
 | R12 | Zeros in some bands only, in solid patches | Over 0.1% | Over 5% |
 
 - **Landsat has its own R3 limit.** Its path often covers only part of a tile, so partly covered tiles go to a person and only nearly empty ones are blocked.
+- **R8 compares fixed edges,** such as roads and field borders, in the red and near-infrared bands. It needs at least three earlier tiles, from any time of year, and enough clear land.
 - **R9 judges vegetated land only.** Land counts if its greenness (NDVI) reaches 0.3 in this tile or an earlier one. R9 needs at least three earlier years and ignores patches less than 3 pixels (90 m) across.
 - **R12 counts only patches of at least 3 x 3 pixels (90 m).** Scattered zeros are normal over dark water. Lost lines one or two pixels wide are therefore missed.
 - **R9 and R10 never fail a tile alone.** Floods, fires and harvests are real change, so a person decides.
