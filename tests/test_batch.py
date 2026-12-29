@@ -89,6 +89,18 @@ def test_pixel_limits(tmp_path, rule, layer, value, count, status):
     assert record["reasons"] == ([] if status == PASS else [rule])
 
 
+@pytest.mark.parametrize(
+    ("count", "status"), [(500, PASS), (501, WARN), (9000, WARN), (9001, FAIL), (10000, FAIL)]
+)
+def test_partly_covered_landsat_tile_goes_to_review(tmp_path, count, status):
+    gid = "HLS.L30.T36RXV.2026001T081035.v2.0"
+    write_granule(tmp_path / "in", gid, bands=L30_BANDS, edit=setter("B04", count, -9999))
+    run_batch(tmp_path / "in", tmp_path / "out", load_policy(POLICY))
+    record = json.loads((tmp_path / "out" / "records" / f"{gid}.json").read_text("utf-8"))
+    r3 = next(c for c in record["checks"] if c["rule"] == "R3")
+    assert record["status"] == r3["status"] == status
+
+
 def test_mask_marks_the_right_pixels_and_keeps_the_grid(tmp_path):
     def edit(layers):
         layers["B02"][0, 0] = -9999
@@ -259,10 +271,12 @@ def test_empty_input_is_an_error(tmp_path):
     [
         ("fail_pct = 30.0", "fail_pct = 3.0"),
         ("fail_pct = 30.0", "fial_pct = 30.0"),
+        ("[rules.R3.L30]", "[rules.R3.L31]"),
+        ("fail_pct = 90.0", "fail_pct = 3.0"),
         ("cloud_bits = [1]", "cloud_bits = [9]"),
         ('"R6", "R7", ', '"R6", "R8", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-3"', "version = "),
+        ('version = "default-4"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):
