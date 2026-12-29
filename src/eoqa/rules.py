@@ -169,9 +169,7 @@ def _check_stripes(samples: dict, clear: np.ndarray, policy: Policy) -> tuple[Ch
     for band, by_direction in samples.items():
         for direction, values in zip(("rows", "columns"), by_direction, strict=True):
             usable = clear[:, :: skip[1]] if direction == "rows" else clear[:: skip[0]].T
-            striped, enough = _striped_rows(
-                values, usable, limits.min_contrast, limits.max_width
-            )
+            striped, enough = _striped_rows(values, usable, limits.min_contrast, limits.max_width)
             judged |= enough
             if direction == "rows":
                 marked[striped] = True
@@ -191,7 +189,7 @@ def _stripe_steps(shape: tuple) -> tuple[int, int]:
 
 def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     """R3 to R6, R10 and R11. Raises RasterioError or OSError if pixels cannot be read."""
-    product, r4 = policy.product, policy.r4
+    product, r3, r4 = policy.product, policy.r3[granule.product], policy.r4
     digest = hashlib.sha256()
 
     def read(layer):
@@ -231,7 +229,7 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     n_impossible = int(impossible.sum())
     stripes, striped = _check_stripes(samples, clear, policy)
     checks = [
-        _share("R3", "missing pixels", int(missing.sum()), missing.size, policy.r3),
+        _share("R3", "missing pixels", int(missing.sum()), missing.size, r3),
         _share("R4", "impossible reflectance in clear pixels", n_impossible, n_clear, r4),
         _share("R5", "saturated pixels", int(saturated.sum()), n_valid, policy.r5),
         _share("R6", "cloud and cloud shadow", int(cloudy.sum()), n_valid, policy.r6),

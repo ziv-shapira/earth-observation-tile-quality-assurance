@@ -22,19 +22,20 @@ def granule_id(day: int = 1, tile: str = "36RXV", product: str = "S30") -> str:
 
 
 def write_granule(
-    folder, gid, *, seed=0, size=100, crs="EPSG:32636", resolution=30.0, skip=(), edit=None
-) -> Path:
+    folder, gid, *, seed=0, size=100, crs="EPSG:32636", resolution=30.0, skip=(), edit=None,
+    bands=BANDS,
+) -> Path:  # fmt: skip
     """Write one clean granule. edit(layers) may change the arrays before writing."""
     folder = Path(folder)
     rng = np.random.default_rng(seed)
     shape = (size, size)
-    layers = {band: rng.integers(300, 4000, shape, dtype=np.int16) for band in BANDS}
+    layers = {band: rng.integers(300, 4000, shape, dtype=np.int16) for band in bands}
     layers["Fmask"] = np.zeros(shape, np.uint8)
     layers |= {angle: np.full(shape, 3000, np.uint16) for angle in ANGLES}
     if edit:
         edit(layers)
     kept = {name: data for name, data in layers.items() if name not in skip}
-    _write_layers(folder, gid, kept, BANDS, crs, resolution)
+    _write_layers(folder, gid, kept, bands, crs, resolution)
     return folder
 
 

@@ -57,7 +57,7 @@ class Policy:
     sha256: str
     required_rules: tuple[str, ...]
     product: Product
-    r3: Limits
+    r3: dict[str, Limits]  # by product
     r4: RangeLimits
     r5: Limits
     r6: Limits
@@ -164,12 +164,13 @@ def load_policy(path: Path) -> Policy:
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
     _expect_keys(rules, ["R3", "R4", "R5", "R6", "R10", "R11"], "rules")
+    _expect_keys(rules["R3"], PRODUCTS, "rules.R3")
     return Policy(
         version=data["version"],
         sha256=hashlib.sha256(raw).hexdigest(),
         required_rules=required,
         product=_product(data["product"]),
-        r3=_limits(Limits, rules["R3"], "rules.R3"),
+        r3={p: _limits(Limits, rules["R3"][p], f"rules.R3.{p}") for p in PRODUCTS},
         r4=_limits(RangeLimits, rules["R4"], "rules.R4"),
         r5=_limits(Limits, rules["R5"], "rules.R5"),
         r6=_limits(Limits, rules["R6"], "rules.R6"),
