@@ -41,6 +41,7 @@ Then open `out\sample\report.html`. Four of the six sample tiles are bad on purp
 | R9 | Season: greenness outside its usual range for the time of year. Optional | 10% | Never | Vegetated land |
 | R10 | Stripes: bands of 1 to 5 rows or columns brighter or darker than the land on both sides | 2% | Never | Rows or columns |
 | R11 | Zeros in every band, not marked as missing | 0.1% | 5% | All pixels |
+| R12 | Zeros in some bands only, in solid patches of at least 3 x 3 pixels | 0.1% | 5% | All pixels |
 
 Landsat's path often covers only part of a tile, so its partly covered tiles go to a person, and only nearly empty ones are blocked.
 
@@ -81,19 +82,20 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 ## Accuracy on simulated tiles
 
-Measured on 675 newly simulated tiles, with rules, limits and defects fixed before the run. The run used rules `0.3.0`. Rechecking 77 of those tiles with `0.7.0` gave the same verdicts and reasons. R9 is not part of this test.
+Measured on 700 newly simulated tiles, with rules, limits and defects fixed before the run. The run used rules `0.8.0`. R9 is not part of this test.
 
 | Tiles | Flagged by this tool | Flagged by a 20% cloud filter |
 | --- | --- | --- |
-| 350 with defects the rules target | 303 (87%) | 25 (7%) |
-| 125 with defects no rule targets yet | 0 | 0 |
-| 200 good tiles | 35 (18%), all `WARN` | 1 (0.5%) |
+| 400 with defects the rules target | 349 (87%) | 25 (6%) |
+| 100 with defects no rule targets yet | 1 (1%) | 0 |
+| 200 good tiles | 32 (16%), all `WARN` | 0 |
 
-- **Added after earlier runs:** R11 for zero-filled gaps and R10 for stripes. On new tiles they caught all 25 zero-filled gaps, all 25 regular stripe patterns and 19 of 25 irregular ones.
-- **Weak spot:** R10 does not see stripes wider than 5 lines. It missed all 19 of those, some with strong contrast. Allowing wider bands flagged good tiles during development.
-- **Other misses:** 21 mild gaps, impossible values and saturation, below the `WARN` limits.
-- **Blind spots:** cloud missing from the cloud mask, shifted bands, zeros in one band only, wrong brightness and swapped bands.
-- **False alarms:** 34 were cloudy but usable tiles, where cloud plus shadow passed 20%. R10 mistook fields for stripes in one. None was blocked.
+- **Added after earlier runs:** R10 for stripes, R11 for zero-filled gaps and R12 for zeros in one band only. On new tiles they caught all 25 regular stripe patterns, 20 of 25 irregular ones, all 25 zero-filled gaps and all 25 large gaps in one band.
+- **Small gaps in one band:** R12 caught 14 of 25. The 11 it missed were all below its 0.1% limit.
+- **Weak spot:** R10 does not see stripes wider than 5 lines. It missed all 10 of those. Allowing wider bands flagged good tiles during development.
+- **Other misses:** 22 mild gaps, impossible values and saturation, below the `WARN` limits, and 8 stripe patterns up to 5 lines wide.
+- **Blind spots:** cloud missing from the cloud mask, shifted bands, wrong brightness and swapped bands. The one tile caught here was flagged for stripes, by luck.
+- **False alarms:** all 32 were cloudy but usable tiles, where cloud plus shadow passed 20%. None was blocked.
 
 This is not real-world accuracy: the tiles and the mix of defects are artificial. See the [full results and method](docs/accuracy.md).
 
@@ -113,6 +115,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - R6 trusts the cloud mask that comes with HLS, so it inherits that mask's mistakes. Its bits follow [NASA's HLS tutorial](https://github.com/nasa/HLS-Data-Resources/blob/main/python/tutorials/HLS_Tutorial.ipynb).
 - R6 does not count pixels next to cloud or shadow. Add bit 2 to `cloud_bits` for a stricter check.
 - **R9 only notices large damage.** In copies of two real tiles, it warned when severe planted damage covered 10 to 20% of the land, but never at 5%. It misses most mild loss and anything smaller than about 90 m. Its 10% limit is still a guess.
+- R12 misses lost lines that are only one or two pixels wide. It ignores scattered zeros because real tiles have them over dark water, on up to 1.5% of a tile.
 - Percentages cover the whole tile, not an area of interest.
 - There is no review screen, API or webhook yet. `WARN` tiles are reviewed in the HTML report, and decisions are not saved.
 

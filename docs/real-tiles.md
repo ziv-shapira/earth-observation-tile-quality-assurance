@@ -15,6 +15,7 @@ Four real NASA HLS v2.0 tiles of one area on the eastern Mediterranean coast, ch
 
 - **The files work as they come.** Names, projection, grid and layers of all four passed R1 and R2.
 - **No false stripe or zero-gap alarms.** Fields, roads and the coastline did not set off R10 or R11.
+- **R12 was added later** (rules `0.8.0`) and changed none of these verdicts. Up to 1.5% of a tile reads 0 in some band, almost all over water, but solid patches cover at most 0.003%. In 24 more real tiles, checked in the red and near-infrared bands only, they cover at most 0.004%.
 - **Cloud and coverage match the metadata.** The files list 78, 53, 0 and 0% cloud, in the order above. This is a check on the arithmetic, not on the cloud mask, because R6 reads the mask that comes with the tile.
 - **One limit was too strict, and has changed.** The November Landsat tile is clear, but the satellite's path covered only 55% of it. That is normal for Landsat, yet the first run blocked the tile, because more than 30% was missing. Landsat tiles are now blocked only above 90%, and partly covered ones go to a person. The table shows the result after the change.
 - **Impossible values appear around real clouds.** The cloudy Sentinel-2 tile has reflectance below −0.01 in 0.98% of its clear pixels.

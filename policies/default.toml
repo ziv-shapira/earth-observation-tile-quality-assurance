@@ -1,8 +1,8 @@
 # Starting proposals. Calibrate on labelled tiles before relying on them.
-version = "default-6"
+version = "default-7"
 
 # A listed rule that cannot run makes the tile at least WARN.
-required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11"]
+required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11", "R12"]
 
 [product]
 supported_versions = ["2.0"]
@@ -71,5 +71,11 @@ max_width = 5
 
 # Pixels that are exactly 0 in every band but not marked as missing, of all pixels.
 [rules.R11]
+warn_pct = 0.1
+fail_pct = 5.0
+
+# Pixels that are exactly 0 in some bands but not in all, of all pixels. Only solid patches of at
+# least 3 x 3 pixels count, because single zeros are normal over dark water.
+[rules.R12]
 warn_pct = 0.1
 fail_pct = 5.0

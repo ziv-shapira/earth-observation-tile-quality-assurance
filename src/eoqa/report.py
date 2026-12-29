@@ -30,6 +30,7 @@ RULE_NAMES = {
     "R9": "Season",
     "R10": "Stripes",
     "R11": "Unmarked gaps",
+    "R12": "Gaps in one band",
 }
 MEANING = {PASS: "ready to use", WARN: "needs a person to look", FAIL: "blocked"}
 # Painted in this order, so a later reason covers an earlier one.

@@ -1,4 +1,4 @@
-"""Rules R1 to R7, R10 and R11. Each returns a Check; none of them writes files.
+"""Rules R1 to R7 and R10 to R12. Each returns a Check; none of them writes files.
 
 R9 is in season.py.
 """
@@ -17,7 +17,7 @@ from .policy import Limits, Policy
 PASS, WARN, FAIL, NOT_RUN = "PASS", "WARN", "FAIL", "NOT_RUN"
 SEVERITY = {PASS: 0, WARN: 1, FAIL: 2}
 
-PIXEL_RULES = ("R3", "R4", "R5", "R6", "R10", "R11")
+PIXEL_RULES = ("R3", "R4", "R5", "R6", "R10", "R11", "R12")
 
 MASK_BITS = {
     "missing": 0,
@@ -25,7 +25,7 @@ MASK_BITS = {
     "saturated": 2,
     "cloud": 3,
     "cloud_shadow": 4,
-    "zero_filled": 5,
+    "zero_filled": 5,  # in every band (R11) or in some (R12)
     "stripe": 6,
     "season": 7,
 }
@@ -107,6 +107,23 @@ def check_grid(granule: Granule, grids: dict, policy: Policy) -> Check:
 
 def any_bit(values: np.ndarray, bits: tuple[int, ...]) -> np.ndarray:
     return (values & np.uint8(sum(1 << bit for bit in set(bits)))) != 0
+
+
+def without_thin_parts(flagged: np.ndarray) -> np.ndarray:
+    """Keep only pixels that belong to a fully flagged square of 3 x 3 pixels (90 m)."""
+    height, width = flagged.shape
+    kept = np.zeros_like(flagged)
+    if height < 3 or width < 3:
+        return kept
+    parts = [
+        (slice(row, height - 2 + row), slice(column, width - 2 + column))
+        for row in range(3)
+        for column in range(3)
+    ]
+    whole = np.logical_and.reduce([flagged[part] for part in parts])
+    for part in parts:
+        kept[part] |= whole
+    return kept
 
 
 def _share(rule: str, what: str, bad: int, total: int, limits: Limits) -> Check:
@@ -193,7 +210,7 @@ def _stripe_steps(shape: tuple) -> tuple[int, int]:
 
 
 def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
-    """R3 to R6, R10 and R11. Raises RasterioError or OSError if pixels cannot be read."""
+    """R3 to R6 and R10 to R12. Raises RasterioError or OSError if pixels cannot be read."""
     product, r3, r4 = policy.product, policy.r3[granule.product], policy.r4
     digest = hashlib.sha256()
 
@@ -209,6 +226,7 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     saturated = np.zeros(fmask.shape, bool)
     impossible = np.zeros(fmask.shape, bool)
     zero = np.ones(fmask.shape, bool)
+    partly_zero, zeros_in = np.zeros(fmask.shape, bool), {}
     samples, skip = {}, _stripe_steps(fmask.shape)
     low, high = r4.min_reflectance / product.scale, r4.max_reflectance / product.scale
     for band in product.required_bands[granule.product]:
@@ -218,21 +236,32 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
             missing |= data == nodata
         saturated |= data == product.saturated_value
         impossible |= (data < low) | (data > high)
-        zero &= data == 0
+        zero_here = data == 0
+        zero &= zero_here
+        # Dark water has scattered zeros in single bands, so only solid patches count.
+        solid = without_thin_parts(zero_here)
+        if solid.any():
+            partly_zero |= solid
+            zeros_in[band] = np.packbits(solid)  # an eighth of the memory
         samples[band] = (data[:, :: skip[1]].copy(), data[:: skip[0]].T.copy())
 
     zero &= ~missing
     valid = ~missing & ~zero
+    partly_zero &= valid
     saturated &= valid
     cloud = any_bit(fmask, product.fmask.cloud_bits) & valid
     shadow = any_bit(fmask, product.fmask.shadow_bits) & valid
     cloudy = cloud | shadow
-    clear = valid & ~cloudy & ~saturated
+    clear = valid & ~cloudy & ~saturated & ~partly_zero
     impossible &= clear
 
     n_valid, n_clear = int(valid.sum()), int(clear.sum())
     n_impossible = int(impossible.sum())
     stripes, striped = _check_stripes(samples, clear, policy)
+    n_partly_zero = int(partly_zero.sum())
+    packed = np.packbits(partly_zero)
+    bands = ", ".join(band for band, solid in zeros_in.items() if (solid & packed).any())
+    where = f", found in {bands}" if bands else ""
     checks = [
         _share("R3", "missing pixels", int(missing.sum()), missing.size, r3),
         _share("R4", "impossible reflectance in clear pixels", n_impossible, n_clear, r4),
@@ -240,9 +269,10 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
         _share("R6", "cloud and cloud shadow", int(cloudy.sum()), n_valid, policy.r6),
         stripes,
         _share("R11", "zeros not marked as missing", int(zero.sum()), zero.size, policy.r11),
+        _share("R12", f"zeros in some bands only{where}", n_partly_zero, zero.size, policy.r12),
     ]
     mask = np.zeros(fmask.shape, np.uint8)
-    reasons = (missing, impossible, saturated, cloud, shadow, zero, striped & clear)
+    reasons = (missing, impossible, saturated, cloud, shadow, zero | partly_zero, striped & clear)
     for bit, reason in enumerate(reasons):  # in the order of MASK_BITS; R9 adds the last one
         mask |= reason.astype(np.uint8) << bit
     score = round(100 * (n_clear - n_impossible) / mask.size, 1)

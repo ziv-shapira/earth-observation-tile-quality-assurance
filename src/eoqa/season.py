@@ -14,7 +14,7 @@ from rasterio.errors import RasterioError
 
 from .granule import Granule, find_granules, utm_zone
 from .policy import Policy
-from .rules import NOT_RUN, PASS, WARN, Check, any_bit
+from .rules import NOT_RUN, PASS, WARN, Check, any_bit, without_thin_parts
 
 RED = "B04"  # in both products
 NEAR_INFRARED = {"S30": "B8A", "L30": "B05"}
@@ -56,26 +56,6 @@ def _greenness(granule: Granule, policy: Policy) -> tuple[np.ndarray, np.ndarray
     red, near = red.astype(np.float32), near.astype(np.float32)
     ndvi = np.divide(near - red, near + red, out=np.zeros_like(red), where=usable)
     return ndvi, usable, grids[0]
-
-
-def _without_thin_parts(flagged: np.ndarray) -> np.ndarray:
-    """Keep only pixels that belong to a fully flagged square of 3 x 3 pixels (90 m).
-
-    Small shifts between images flag lines one or two pixels wide along the edges of fields.
-    """
-    height, width = flagged.shape
-    kept = np.zeros_like(flagged)
-    if height < 3 or width < 3:
-        return kept
-    parts = [
-        (slice(row, height - 2 + row), slice(column, width - 2 + column))
-        for row in range(3)
-        for column in range(3)
-    ]
-    whole = np.logical_and.reduce([flagged[part] for part in parts])
-    for part in parts:
-        kept[part] |= whole
-    return kept
 
 
 class Baseline:
@@ -158,7 +138,8 @@ class Baseline:
             return Check("R9", NOT_RUN, detail), flagged, used
         greener = vegetated & (now > high + limits.margin)
         browner = vegetated & (now < low - limits.margin)
-        flagged = _without_thin_parts(greener) | _without_thin_parts(browner)
+        # Small shifts between images flag thin lines along the edges of fields.
+        flagged = without_thin_parts(greener) | without_thin_parts(browner)
         pct = 100 * int(flagged.sum()) / n_vegetated
         status = WARN if pct > limits.warn_pct else PASS
         detail = f"of vegetated land is unusual for the season, against {len(used)} earlier tiles"

@@ -76,7 +76,11 @@ def test_clean_tile_passes_with_full_provenance(tmp_path):
         ("R11", BANDS, 0, 10, PASS),
         ("R11", BANDS, 0, 11, WARN),
         ("R11", BANDS, 0, 501, FAIL),
-        ("R11", "B04", 0, 501, PASS),
+        # Full rows of 100 pixels: thinner than 3 rows does not count.
+        ("R12", "B04", 0, 200, PASS),
+        ("R12", "B04", 0, 300, WARN),
+        ("R12", "B04", 0, 500, WARN),
+        ("R12", ["B02", "B04"], 0, 600, FAIL),
         ("R6", "Fmask", 1 << 1, 2001, WARN),
         ("R6", "Fmask", 1 << 3, 6001, FAIL),
         ("R6", "Fmask", 1 << 5, 6001, PASS),
@@ -120,6 +124,40 @@ def test_mask_marks_the_right_pixels_and_keeps_the_grid(tmp_path):
     assert data[0, :7].tolist() == [1, 2, 4, 8, 16, 32, 0]
     assert np.count_nonzero(data) == 6
     assert record["score"] == round(100 * 9994 / 10000, 1)
+
+
+def test_scattered_zeros_in_one_band_are_normal(tmp_path):
+    def edit(layers):  # like dark water: many zeros, but no solid patch in any one band
+        layers["B04"][::2, ::2] = 0
+        layers["B8A"][1::2, ::2] = 0
+
+    record, checks = check(tmp_path, edit=edit)
+    assert checks["R12"]["measured_pct"] == 0
+    assert record["status"] == PASS
+
+
+def test_gap_in_one_band_is_masked_and_not_usable(tmp_path):
+    def edit(layers):
+        layers["B04"][10:20, 10:20] = 0
+        layers["Fmask"][10:20, 10:15] = 1 << 5  # the rule also looks at water
+
+    record, checks = check(tmp_path, edit=edit)
+    assert (checks["R12"]["status"], checks["R12"]["measured_pct"]) == (WARN, 1)
+    assert "B04" in checks["R12"]["detail"]
+    assert record["score"] == 99
+    with rasterio.open(tmp_path / "out" / record["mask"]) as mask:
+        assert np.count_nonzero(mask.read(1) == 1 << record["mask_bits"]["zero_filled"]) == 100
+
+
+def test_both_kinds_of_gap_are_told_apart(tmp_path):
+    def edit(layers):
+        for band in BANDS:
+            layers[band][:5, :20] = 0
+        layers["B04"][50:60, 50:60] = 0
+
+    _, checks = check(tmp_path, edit=edit)
+    assert (checks["R11"]["measured_pct"], checks["R12"]["measured_pct"]) == (1, 1)
+    assert checks["R12"]["detail"] == "zeros in some bands only, found in B04"
 
 
 def flat(layers):
@@ -277,7 +315,7 @@ def test_empty_input_is_an_error(tmp_path):
         ("cloud_bits = [1]", "cloud_bits = [9]"),
         ('"R6", "R7", ', '"R6", "R8", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-6"', "version = "),
+        ('version = "default-7"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

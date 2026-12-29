@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
-RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R9", "R10", "R11")
+RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R9", "R10", "R11", "R12")
 PRODUCTS = ("S30", "L30")
 
 
@@ -74,6 +74,7 @@ class Policy:
     r9: SeasonLimits
     r10: StripeLimits
     r11: Limits
+    r12: Limits
 
 
 def _expect_keys(table, expected, where):
@@ -193,7 +194,7 @@ def load_policy(path: Path) -> Policy:
     if unknown := set(required) - set(RULES):
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
-    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R9", "R10", "R11"], "rules")
+    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R9", "R10", "R11", "R12"], "rules")
     _expect_keys(rules["R3"], PRODUCTS, "rules.R3")
     return Policy(
         version=data["version"],
@@ -207,4 +208,5 @@ def load_policy(path: Path) -> Policy:
         r9=_season_limits(rules["R9"], "rules.R9"),
         r10=_stripe_limits(rules["R10"], "rules.R10"),
         r11=_limits(Limits, rules["R11"], "rules.R11"),
+        r12=_limits(Limits, rules["R12"], "rules.R12"),
     )
