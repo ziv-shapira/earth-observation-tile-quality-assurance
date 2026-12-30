@@ -63,8 +63,10 @@ def check_band_order(samples: dict, land: np.ndarray, warn_pct: float) -> Check:
         order[pair[0]], order[pair[1]] = pair[1], pair[0]
         return _worst(values[order], needed)
 
-    left, pair = min((exchanged(pair), pair) for pair in combinations(range(6), 2))
+    # Similar bands can make several swaps fit equally well, so name them all, the best fit first.
+    fits = sorted((exchanged(pair), pair) for pair in combinations(range(6), 2))
+    likely = [f"{names[a]} and {names[b]}" for left, (a, b) in fits if 100 * left <= warn_pct / 2]
     detail = UNLIKELY
-    if 100 * left <= warn_pct / 2:
-        detail += f"; {names[pair[0]]} and {names[pair[1]]} may be swapped"
+    if likely:
+        detail += f"; possible swap: {', or '.join(likely)}"
     return Check("R13", WARN, detail, pct, warn_pct)
