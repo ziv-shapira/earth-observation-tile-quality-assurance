@@ -14,6 +14,7 @@ from rasterio.transform import array_bounds
 from rasterio.warp import transform_geom
 
 from . import RULES_VERSION
+from .bands import check_band_order
 from .granule import Granule, find_granules
 from .policy import Policy
 from .report import write_report
@@ -21,6 +22,7 @@ from .rules import (
     FAIL,
     MASK_BITS,
     NOT_RUN,
+    OTHER_RULES,
     PASS,
     PIXEL_RULES,
     WARN,
@@ -34,6 +36,8 @@ from .rules import (
 )
 from .season import Baseline
 from .shift import check_shift
+
+SKIPPABLE = (*PIXEL_RULES, *OTHER_RULES)  # when an earlier rule fails
 
 
 class BatchError(RuntimeError):
@@ -82,7 +86,7 @@ def _inspect(
 ) -> _Tile:
     files, grids = check_files(granule, policy)
     grid = next(iter(grids.values()), None)
-    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in (*PIXEL_RULES, "R8", "R9")]
+    skipped = [Check(r, NOT_RUN, "stopped by an earlier rule") for r in SKIPPABLE]
     if files.status == FAIL:
         return _Tile(granule, name, [files, Check("R2", NOT_RUN, "stopped by R1"), *skipped], grid)
     position = check_grid(granule, grids, policy)
@@ -92,6 +96,7 @@ def _inspect(
         result = check_pixels(granule, policy)
         shift, season = (Check(rule, NOT_RUN, "no baseline was given") for rule in ("R8", "R9"))
         used = []
+        order = check_band_order(result.samples, result.land, policy.r13.warn_pct)
         if baseline:
             shift, used = check_shift(granule, baseline)
             season, unusual, in_season = baseline.check(granule, result.clear)
@@ -102,7 +107,7 @@ def _inspect(
         return _Tile(granule, name, [files, position, *skipped], grid)
     mask_sha256 = _write_mask(mask_dir / f"{name}_reasons.tif", result, grid)
     return _Tile(
-        granule, name, [files, position, *result.checks, shift, season], grid,
+        granule, name, [files, position, *result.checks, shift, season, order], grid,
         result.score, result.content_sha256, mask_sha256, used,
     )  # fmt: skip
 

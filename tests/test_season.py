@@ -19,6 +19,8 @@ def write(folder, day, *, tile="36RXV", product="S30", land=GREEN, edit=None, wh
     bands, near = (BANDS, "B8A") if product == "S30" else (L30_BANDS, "B05")
 
     def paint(layers):
+        for position, value in ((0, 300), (1, 700), (4, 2000), (5, 900)):  # as over crops
+            layers[bands[position]][:] = value
         layers["B04"][:], layers[near][:] = land
         if edit:
             edit(layers)

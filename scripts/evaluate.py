@@ -53,7 +53,7 @@ DEFECTS = {
     "zeros in one band": ("3–50% of pixels lost and stored as 0 in one band only", "R12"),
     "small gap in one band": ("a square of 0.01–1% of pixels stored as 0 in one band only", "R12"),
     "wrong brightness": ("one band 10–30% too bright or too dark", None),
-    "swapped bands": ("red and green files exchanged", None),
+    "swapped bands": ("the files of any two bands exchanged", "R13"),
 }
 
 
@@ -127,7 +127,8 @@ def build(folder: Path, kind: str, seed: int) -> tuple[str, float]:
         gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.1, 0.3)
         data[valid] = (data[valid] * gain).astype(np.int16)
     elif kind == "swapped bands":
-        layers["B03"], layers["B04"] = layers["B04"], layers["B03"]
+        first, second = (str(name) for name in rng.choice(BANDS, 2, replace=False))
+        layers[first], layers[second] = layers[second], layers[first]
     elif kind == "repeated tile":
         gid = granule_id(2)
         _write_layers(folder / "original", granule_id(1), layers, BANDS, crs)
@@ -242,11 +243,14 @@ It flagged {rate(simple(clean), len(clean))} of the good tiles.
 - Tiles with other defects have at most 10% cloud and 2% missing pixels, so that natural cloud
   does not get the credit.
 - The rules, limits and defect definitions were fixed before this run, on tiles with new seeds.
-- This is the fourth run. The first missed zero-filled gaps and stripes, so R11 and R10 were added.
+- This is the fifth run. The first missed zero-filled gaps and stripes, so R11 and R10 were added.
   The second showed that R10 missed stripes wider than one line, so it was extended to five.
   The third missed every tile with zeros in one band, so R12 was added.
+  The fourth missed 24 of 25 tiles with red and green swapped, so R13 was added.
   Those rows show progress on known weaknesses, not a blind test.
-- Small gaps in one band were added as a harder variant before this run. R12 ignores zeros that
+- Swapped bands can now be any two, not only red and green. Simulated land follows the same order
+  of brightness that R13 looks for, so that row is an easy test. Real land varies more.
+- Small gaps in one band are a harder variant. R12 ignores zeros that
   do not form a solid patch of 3 × 3 pixels, because single zeros are normal over dark water.
 - Wide stripes are a harder variant too. Those 6 to 8 lines wide are beyond
   what R10 looks for.
@@ -266,7 +270,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--per-defect", type=int, default=25)
     parser.add_argument("--good", type=int, default=200)
-    parser.add_argument("--seed", type=int, default=60_000_000, help="first seed")
+    parser.add_argument("--seed", type=int, default=80_000_000, help="first seed")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path, default=ROOT / "docs")
     args = parser.parse_args()

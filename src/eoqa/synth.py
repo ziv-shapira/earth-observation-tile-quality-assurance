@@ -29,7 +29,11 @@ def write_granule(
     folder = Path(folder)
     rng = np.random.default_rng(seed)
     shape = (size, size)
-    layers = {band: rng.integers(300, 4000, shape, dtype=np.int16) for band in bands}
+    # Noise, put in the order of brightness that bare ground has.
+    noise = np.sort(rng.integers(300, 4000, (len(bands), *shape), dtype=np.int16), axis=0)
+    if len(bands) == 6:
+        noise = noise[[0, 1, 2, 3, 5, 4]]
+    layers = {band: data.copy() for band, data in zip(bands, noise, strict=True)}
     layers["Fmask"] = np.zeros(shape, np.uint8)
     layers |= {angle: np.full(shape, 3000, np.uint16) for angle in ANGLES}
     if edit:

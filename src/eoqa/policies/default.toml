@@ -1,5 +1,5 @@
 # Starting proposals. Calibrate on labelled tiles before relying on them.
-version = "default-8"
+version = "default-9"
 
 # A listed rule that cannot run makes the tile at least WARN.
 required_rules = ["R1", "R2", "R3", "R4", "R5", "R6", "R7", "R10", "R11", "R12"]
@@ -13,6 +13,7 @@ scale = 0.0001
 # Missing optional layers give WARN. Use [] if you do not download the angles.
 optional_layers = ["SZA", "SAA", "VZA", "VAA"]
 
+# Keep this order: blue, green, red, near infrared, first and second shortwave. R13 relies on it.
 [product.required_bands]
 S30 = ["B02", "B03", "B04", "B8A", "B11", "B12"]
 L30 = ["B02", "B03", "B04", "B05", "B06", "B07"]
@@ -24,6 +25,7 @@ L30 = ["B02", "B03", "B04", "B05", "B06", "B07"]
 fill_value = 255
 cloud_bits = [1]
 shadow_bits = [3]
+snow_bits = [4]
 water_bits = [5]
 
 # Percentages: R3 of all pixels, R5 and R6 of non-missing pixels, R4 of clear pixels.
@@ -87,3 +89,9 @@ fail_pct = 5.0
 [rules.R12]
 warn_pct = 0.1
 fail_pct = 5.0
+
+# Percentage of clear land, without snow and water, where the bands are in an unlikely order of
+# brightness. Two of them may be swapped. The rule needs all six bands and enough clear land, so
+# it is not in required_rules.
+[rules.R13]
+warn_pct = 50.0

@@ -186,7 +186,9 @@ def test_stripes(tmp_path, lines, gain, status):
         layers["B04"][lines] = (layers["B04"][lines] * gain).astype(np.int16)
 
     record, checks = check(tmp_path, edit=edit)
-    assert record["status"] == checks["R10"]["status"] == status
+    assert checks["R10"]["status"] == status
+    # Not the tile's verdict: these colours are not real land, so R13 may object.
+    assert ("R10" in record["reasons"]) == (status == WARN)
     assert "fail_pct" not in checks["R10"]
 
 
@@ -312,9 +314,9 @@ def test_empty_input_is_an_error(tmp_path):
         ("[rules.R3.L30]", "[rules.R3.L31]"),
         ("fail_pct = 90.0", "fail_pct = 3.0"),
         ("cloud_bits = [1]", "cloud_bits = [9]"),
-        ('"R6", "R7", ', '"R6", "R13", '),
+        ('"R6", "R7", ', '"R6", "R14", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-8"', "version = "),
+        ('version = "default-9"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):

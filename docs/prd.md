@@ -44,7 +44,7 @@ P0 is needed for the first usable release, P1 for the pilot.
 | F6 | Record provenance | P0 | Input and mask hashes, policy, rules version and run time are present |
 | F7 | Block bad batches | P0 | The exit code is non-zero when any tile fails |
 | F8 | Write a batch summary as GeoJSON | P0 | Every tile with a readable grid has a footprint and a status |
-| F9 | Run rules R8–R12 | P1 | Each rule has tests; missing baseline gives `NOT_RUN` |
+| F9 | Run rules R8–R13 | P1 | Each rule has tests; missing baseline gives `NOT_RUN` |
 | F10 | Review screen for `WARN` tiles | P1 | Source and mask sit side by side; the decision is saved to the record |
 | F11 | API and webhook | P1 | A customer pipeline stops on a failed batch |
 | F12 | Limit checks to an area of interest | P1 | Percentages count only pixels inside the area |
@@ -69,12 +69,14 @@ The most severe rule result sets the tile’s status. All thresholds are startin
 | R10 | Stripes: bands of 1–5 rows or columns brighter or darker than the land on both sides | Over 2% of rows or columns | – |
 | R11 | Zeros in every band, not marked as missing | Over 0.1% | Over 5% |
 | R12 | Zeros in some bands only, in solid patches | Over 0.1% | Over 5% |
+| R13 | Order of the bands' brightness, to find swapped bands | Unlikely on over 50% of clear land | – |
 
 - **Landsat has its own R3 limit.** Its path often covers only part of a tile, so partly covered tiles go to a person and only nearly empty ones are blocked.
 - **R8 compares fixed edges,** such as roads and field borders, in the red and near-infrared bands. It needs at least three earlier tiles, from any time of year, and enough clear land.
 - **R9 judges vegetated land only.** Land counts if its greenness (NDVI) reaches 0.3 in this tile or an earlier one. R9 needs at least three earlier years and ignores patches less than 3 pixels (90 m) across.
 - **R12 counts only patches of at least 3 x 3 pixels (90 m).** Scattered zeros are normal over dark water. Lost lines one or two pixels wide are therefore missed.
-- **R9 and R10 never fail a tile alone.** Floods, fires and harvests are real change, so a person decides.
+- **R13 compares bands with each other.** On land, blue is darker than green and near infrared is brighter than red, for example. It names the two bands if swapping them back fixes the order. It leaves out water and snow.
+- **R9, R10 and R13 never fail a tile alone.** Floods, fires and harvests are real change, and unusual land can have unusual colours, so a person decides.
 - **A rule that cannot run** is recorded as `NOT_RUN` with the reason. If the policy requires it, the tile is at least `WARN`.
 - **The score (0–100)** is the share of usable pixels. It ranks tiles and never sets the status. It is 0 when R1 or R2 fails.
 

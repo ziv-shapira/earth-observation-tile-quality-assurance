@@ -6,7 +6,7 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 DEFAULT_POLICY = Path(__file__).parent / "policies" / "default.toml"
-RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12")
+RULES = ("R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13")
 PRODUCTS = ("S30", "L30")
 
 
@@ -43,10 +43,16 @@ class StripeLimits:
 
 
 @dataclass(frozen=True)
+class BandOrderLimits:
+    warn_pct: float
+
+
+@dataclass(frozen=True)
 class Fmask:
     fill_value: int
     cloud_bits: tuple[int, ...]
     shadow_bits: tuple[int, ...]
+    snow_bits: tuple[int, ...]
     water_bits: tuple[int, ...]
 
 
@@ -84,6 +90,7 @@ class Policy:
     r10: StripeLimits
     r11: Limits
     r12: Limits
+    r13: BandOrderLimits
 
 
 def _expect_keys(table, expected, where):
@@ -174,6 +181,14 @@ def _stripe_limits(table, where):
     return replace(limits, max_width=int(limits.max_width))
 
 
+def _band_order_limits(table, where):
+    _expect_keys(table, [f.name for f in fields(BandOrderLimits)], where)
+    limits = BandOrderLimits(warn_pct=float(_number(table["warn_pct"], f"{where}.warn_pct")))
+    if not 0 <= limits.warn_pct <= 100:
+        raise PolicyError(f"{where}: need warn_pct from 0 to 100")
+    return limits
+
+
 def _product(table):
     _expect_keys(table, [f.name for f in fields(Product)], "product")
     bands, fmask = table["required_bands"], table["fmask"]
@@ -198,6 +213,7 @@ def _product(table):
             fill_value=_integer(fmask["fill_value"], "product.fmask.fill_value"),
             cloud_bits=_bits(fmask["cloud_bits"], "product.fmask.cloud_bits"),
             shadow_bits=_bits(fmask["shadow_bits"], "product.fmask.shadow_bits"),
+            snow_bits=_bits(fmask["snow_bits"], "product.fmask.snow_bits"),
             water_bits=_bits(fmask["water_bits"], "product.fmask.water_bits"),
         ),
     )
@@ -217,7 +233,7 @@ def load_policy(path: Path) -> Policy:
     if unknown := set(required) - set(RULES):
         raise PolicyError(f"required_rules: not available: {', '.join(sorted(unknown))}")
     rules = data["rules"]
-    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R8", "R9", "R10", "R11", "R12"], "rules")
+    _expect_keys(rules, ["R3", "R4", "R5", "R6", "R8", "R9", "R10", "R11", "R12", "R13"], "rules")
     _expect_keys(rules["R3"], PRODUCTS, "rules.R3")
     return Policy(
         version=data["version"],
@@ -233,4 +249,5 @@ def load_policy(path: Path) -> Policy:
         r10=_stripe_limits(rules["R10"], "rules.R10"),
         r11=_limits(Limits, rules["R11"], "rules.R11"),
         r12=_limits(Limits, rules["R12"], "rules.R12"),
+        r13=_band_order_limits(rules["R13"], "rules.R13"),
     )

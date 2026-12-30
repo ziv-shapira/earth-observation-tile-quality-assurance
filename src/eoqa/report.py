@@ -32,6 +32,7 @@ RULE_NAMES = {
     "R10": "Stripes",
     "R11": "Unmarked gaps",
     "R12": "Gaps in one band",
+    "R13": "Band order",
 }
 MEANING = {PASS: "ready to use", WARN: "needs a person to look", FAIL: "blocked"}
 # Painted in this order, so a later reason covers an earlier one.
@@ -153,9 +154,8 @@ def _measured(check: dict) -> str:
     limits = f"review above {check['warn_pct']:g}%"
     if "fail_pct" in check:
         limits += f", block above {check['fail_pct']:g}%"
-    extra = (
-        f" {check['detail']}" if check["rule"] in ("R9", "R10") and check["measured_pct"] else ""
-    )
+    explained = check["rule"] in ("R9", "R10", "R13") and check["measured_pct"]
+    extra = f" {check['detail']}" if explained else ""
     return f"{check['measured_pct']:.4g}%{extra} ({limits})"
 
 
