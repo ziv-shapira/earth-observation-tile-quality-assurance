@@ -75,7 +75,7 @@ The most severe rule result sets the tile’s status. All thresholds are startin
 - **R8 compares fixed edges,** such as roads and field borders, in the red and near-infrared bands. It needs at least three earlier tiles, from any time of year, and enough clear land.
 - **R9 judges vegetated land only.** Land counts if its greenness (NDVI) reaches 0.3 in this tile or an earlier one. R9 needs at least three earlier years and ignores patches less than 3 pixels (90 m) across.
 - **R12 counts only patches of at least 3 x 3 pixels (90 m).** Scattered zeros are normal over dark water. Lost lines one or two pixels wide are therefore missed.
-- **R13 compares bands with each other.** On land, blue is darker than green and near infrared is brighter than red, for example. It names the two bands if swapping them back fixes the order. It leaves out water and snow.
+- **R13 compares bands with each other.** On land, blue is darker than green and near infrared is brighter than red, for example. The reason lists every pair of bands that would fix the order if swapped back. It leaves out water and snow.
 - **R9, R10 and R13 never fail a tile alone.** Floods, fires and harvests are real change, and unusual land can have unusual colours, so a person decides.
 - **A rule that cannot run** is recorded as `NOT_RUN` with the reason. If the policy requires it, the tile is at least `WARN`.
 - **The score (0–100)** is the share of usable pixels. It ranks tiles and never sets the status. It is 0 when R1 or R2 fails.

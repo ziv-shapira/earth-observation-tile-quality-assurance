@@ -38,7 +38,14 @@ def test_swaps_are_caught_and_named(pair):
     samples[pair[0]], samples[pair[1]] = samples[pair[1]], samples[pair[0]]
     check = judge(samples)
     assert check.status == WARN
-    assert f"{pair[0]} and {pair[1]} may be swapped" in check.detail
+    assert check.detail.endswith(f"possible swap: {pair[0]} and {pair[1]}")
+
+
+def test_every_swap_that_fits_is_named():
+    samples = ground(CROP)  # over crops, green and the second shortwave band look alike
+    samples["B02"], samples["B03"] = samples["B03"], samples["B02"]
+    named = judge(samples).detail.partition("possible swap: ")[2].split(", or ")
+    assert {"B02 and B03", "B03 and B12"} <= set(named)
 
 
 def test_a_disorder_no_swap_explains_names_no_bands():
@@ -46,7 +53,7 @@ def test_a_disorder_no_swap_explains_names_no_bands():
     turned = dict(zip(BANDS, reversed(samples.values()), strict=True))
     check = judge(turned)
     assert check.status == WARN
-    assert "swapped" not in check.detail
+    assert "possible swap" not in check.detail
 
 
 def test_needs_land_and_all_six_bands():
