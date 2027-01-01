@@ -57,6 +57,7 @@ eoqa-env\Scripts\eoqa check path\to\tiles
 | R11 | Zeros in every band, not marked as missing | 0.1% | 5% | All pixels |
 | R12 | Zeros in some bands only, in solid patches of at least 3 x 3 pixels | 0.1% | 5% | All pixels |
 | R13 | Band order: brightness of the bands in an order that land rarely has, as when two files are swapped | 50% | Never | Clear land |
+| R14 | Single strip: one long strip, straight or slightly tilted, darker or brighter than the land on both sides | 60% | Never | Agreement along the strip's edges |
 
 Landsat's path often covers only part of a tile, so its partly covered tiles go to a person, and only nearly empty ones are blocked.
 
@@ -99,20 +100,21 @@ Exit codes let a pipeline stop on a bad batch: `0` no tile failed, `1` at least 
 
 ## Accuracy on simulated tiles
 
-Measured on 700 newly simulated tiles, with rules, limits and defects fixed before the run. The run used rules `0.10.0`. R8 and R9 are not part of this test.
+Measured on 725 newly simulated tiles, with rules, limits and defects fixed before the run. The run used rules `0.11.0`. R8 and R9 are not part of this test.
 
 | Tiles | Flagged by this tool | Flagged by a 20% cloud filter |
 | --- | --- | --- |
-| 425 with defects the rules target | 359 (84%) | 25 (6%) |
-| 75 with defects no rule targets yet | 2 (3%) | 0 |
-| 200 good tiles | 34 (17%), all `WARN` | 1 (0.5%) |
+| 450 with defects the rules target | 384 (85%) | 25 (6%) |
+| 75 with defects no rule targets yet | 1 (1%) | 0 |
+| 200 good tiles | 33 (16%), all `WARN` | 2 (1%) |
 
-- **Added after earlier runs:** R10 for stripes, R11 for zero-filled gaps, R12 for zeros in one band only and R13 for swapped bands. On new tiles they caught all 25 regular stripe patterns, 15 of 25 irregular ones, all 25 zero-filled gaps, all 25 large gaps in one band and 23 of 25 swaps. Swaps are easier to see on simulated land than on [real land](docs/real-tiles.md).
-- **Small gaps in one band:** R12 caught 13 of 25. The 12 it missed were all below its 0.1% limit.
-- **Weak spot:** R10 does not see stripes wider than 5 lines. It missed all 15 of those. Allowing wider bands flagged good tiles during development.
-- **Other misses:** 24 mild gaps, impossible values and saturation, below the `WARN` limits, 13 stripe patterns up to 5 lines wide, and 2 swaps of the green and second shortwave bands.
-- **Blind spots:** cloud missing from the cloud mask, shifted bands (unless R8 has earlier tiles to compare with) and wrong brightness. R13 caught 2 of 25 tiles with one band too bright or too dark, because that upset the order of the bands.
-- **False alarms:** all 34 were cloudy but usable tiles, where cloud plus shadow passed 20%. None was blocked.
+- **Added after earlier runs:** R10 for stripes, R11 for zero-filled gaps, R12 for zeros in one band only, R13 for swapped bands and R14 for single strips. On new tiles they caught all 25 regular stripe patterns, 18 of 25 irregular ones, all 25 zero-filled gaps, all 25 large gaps in one band and 21 of 25 swaps. Swaps are easier to see on simulated land than on [real land](docs/real-tiles.md).
+- **Single strips:** R14 caught only 8 of 25. It does better on [real tiles](docs/strips.md), which are much larger.
+- **Small gaps in one band:** R12 caught 9 of 25. The 16 it missed were all below its 0.1% limit.
+- **Weak spot:** R10 does not see stripes wider than 5 lines. Allowing wider bands flagged good tiles during development. R14 makes up for some of it: 6 of 18 such tiles were caught.
+- **Other misses:** 9 mild cases of impossible values and saturation, below the `WARN` limits, 8 stripe patterns up to 5 lines wide, and 4 swaps of the green and second shortwave bands.
+- **Blind spots:** cloud missing from the cloud mask, shifted bands (unless R8 has earlier tiles to compare with) and wrong brightness across a whole band. The one tile caught here had unmarked cloud, and R14 took it for a strip.
+- **False alarms:** all 33 were cloudy but usable tiles, where cloud plus shadow passed 20%. None was blocked.
 
 This is not real-world accuracy: the tiles and the mix of defects are artificial. See the [full results and method](docs/accuracy.md).
 
@@ -134,7 +136,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - R8 checks only the red and near-infrared bands, and often cannot judge cloudy tiles.
 - **R9 only notices large damage.** In copies of two real tiles, it warned when severe planted damage covered 10 to 20% of the land, but never at 5%. It misses most mild loss and anything smaller than about 90 m. Its 10% limit is still a guess.
 - **R13 misses some swaps on real land.** It caught 51 of 60 swaps on four real tiles from the dry area it was designed on, and 14 of 15 on one new tile of French farmland. Every miss involved the second shortwave band. The reason lists every pair that would explain the problem: one or two on these tiles, always including the right one. It cannot judge tiles that are nearly all water, snow or cloud. See the [details](docs/real-tiles.md).
-- **A single strip that is too dark or too bright passes.** All 64 planted in two real tiles did, straight or tilted. Strips of zeros were caught from a width of 5 pixels. See the [strip test](docs/strips.md).
+- **R14 misses faint strips over farmland,** above all in the red band. On Italian farmland it caught 12 of 14 planted strips in near infrared but 2 of 18 in red, with no false alarms on seven good tiles. See the [strip test](docs/strips.md).
 - R12 misses lost lines that are only one or two pixels wide. It ignores scattered zeros because real tiles have them over dark water, on up to 1.5% of a tile.
 - Percentages cover the whole tile, not an area of interest.
 - There is no review screen, API or webhook yet. `WARN` tiles are reviewed in the HTML report, and decisions are not saved.
@@ -162,7 +164,7 @@ python -m venv .venv
 - `.venv\Scripts\python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
 - `.venv\Scripts\python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account.
 - `.venv\Scripts\python scripts\swap_test.py data\real 2026296` swaps every pair of bands of a real tile in turn and runs R13.
-- `.venv\Scripts\python scripts\strip_test.py data\real 2026296 out\strips` plants single faulty strips in copies of a real tile. It takes about 10 minutes.
+- `.venv\Scripts\python scripts\strip_test.py data\real 2026296 out\strips` plants single faulty strips in copies of a real tile. It takes about 20 minutes.
 - `.venv\Scripts\python scripts\season_damage.py` plants damage in copies of real tiles and runs R9 on them, and `scripts\shift_test.py` moves copies and runs R8. Neither downloads the French and Italian tiles they were used on. [season.md](docs/season.md#repeat-it) lists them, with the full commands.
 
 ## Licence

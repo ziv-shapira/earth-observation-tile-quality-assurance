@@ -1,6 +1,6 @@
 """Rules R1 to R7 and R10 to R12. Each returns a Check; none of them writes files.
 
-R8 is in shift.py, R9 in season.py and R13 in bands.py.
+R8 is in shift.py, R9 in season.py, R13 in bands.py and R14 in strips.py.
 """
 
 import hashlib
@@ -18,7 +18,7 @@ PASS, WARN, FAIL, NOT_RUN = "PASS", "WARN", "FAIL", "NOT_RUN"
 SEVERITY = {PASS: 0, WARN: 1, FAIL: 2}
 
 PIXEL_RULES = ("R3", "R4", "R5", "R6", "R10", "R11", "R12")
-OTHER_RULES = ("R8", "R9", "R13")  # in their own files; they read pixels too
+OTHER_RULES = ("R8", "R9", "R13", "R14")  # in their own files; they read pixels too
 
 MASK_BITS = {
     "missing": 0,
@@ -58,6 +58,7 @@ class PixelResult:
     content_sha256: str
     samples: dict[str, np.ndarray]  # some pixels of each band, for R13
     land: np.ndarray  # which of them are clear land
+    lines: dict[str, tuple]  # some columns of every row and some rows of every column, for R14
 
 
 def check_files(granule: Granule, policy: Policy) -> tuple[Check, dict]:
@@ -287,7 +288,7 @@ def check_pixels(granule: Granule, policy: Policy) -> PixelResult:
     some = (slice(None, None, skip[0]), slice(None, None, skip[1]))
     land = clear[some] & ~any_bit(fmask[some], other)
     colours = {band: by_row[:: skip[0]] for band, (by_row, _) in samples.items()}
-    return PixelResult(checks, mask, clear, score, digest.hexdigest(), colours, land)
+    return PixelResult(checks, mask, clear, score, digest.hexdigest(), colours, land, samples)
 
 
 def check_duplicates(tiles: list[tuple[str, str | None]]) -> list[Check]:

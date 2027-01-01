@@ -53,6 +53,10 @@ DEFECTS = {
     "zeros in one band": ("3–50% of pixels lost and stored as 0 in one band only", "R12"),
     "small gap in one band": ("a square of 0.01–1% of pixels stored as 0 in one band only", "R12"),
     "wrong brightness": ("one band 10–30% too bright or too dark", None),
+    "single strip": (
+        "one strip, 2–40 pixels wide and up to 12° tilted, 10–40% too dark or bright in one band",
+        "R14",
+    ),
     "swapped bands": ("the files of any two bands exchanged", "R13"),
 }
 
@@ -123,6 +127,13 @@ def build(folder: Path, kind: str, seed: int) -> tuple[str, float]:
         lines = lines if rng.random() < 0.5 else lines.T
         gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.05 if wide else 0.02, 0.20)
         data[lines & valid] = (data[lines & valid] * gain).astype(np.int16)
+    elif kind == "single strip":
+        tilt = math.tan(math.radians(rng.uniform(-12, 12)))
+        rows, columns = np.arange(SIZE)[:, None], np.arange(SIZE)[None, :]
+        left = rng.uniform(0.3, 0.6) * SIZE + tilt * (rows - SIZE / 2)
+        place = (columns >= left) & (columns < left + int(rng.integers(2, 41))) & valid
+        gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.1, 0.4)
+        data[place] = (data[place] * gain).astype(np.int16)
     elif kind == "wrong brightness":
         gain = 1 + rng.choice([-1, 1]) * rng.uniform(0.1, 0.3)
         data[valid] = (data[valid] * gain).astype(np.int16)
@@ -243,10 +254,11 @@ It flagged {rate(simple(clean), len(clean))} of the good tiles.
 - Tiles with other defects have at most 10% cloud and 2% missing pixels, so that natural cloud
   does not get the credit.
 - The rules, limits and defect definitions were fixed before this run, on tiles with new seeds.
-- This is the fifth run. The first missed zero-filled gaps and stripes, so R11 and R10 were added.
+- This is the sixth run. The first missed zero-filled gaps and stripes, so R11 and R10 were added.
   The second showed that R10 missed stripes wider than one line, so it was extended to five.
   The third missed every tile with zeros in one band, so R12 was added.
   The fourth missed 24 of 25 tiles with red and green swapped, so R13 was added.
+  A test on real tiles then showed that single strips were missed, so R14 was added.
   Those rows show progress on known weaknesses, not a blind test.
 - Swapped bands can now be any two, not only red and green. Simulated land follows the same order
   of brightness that R13 looks for, so that row is an easy test. Real land varies more.
@@ -254,6 +266,7 @@ It flagged {rate(simple(clean), len(clean))} of the good tiles.
   do not form a solid patch of 3 × 3 pixels, because single zeros are normal over dark water.
 - Wide stripes are a harder variant too. Those 6 to 8 lines wide are beyond
   what R10 looks for.
+- These tiles are small. A full tile is 15 times as wide, so R14 has more land to judge by there.
 - Simulated land has no water, snow, haze or steep terrain, where false alarms are most likely.
 
 Repeat it with `python scripts/evaluate.py`. The seeds are fixed. Every case is in
@@ -270,7 +283,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--per-defect", type=int, default=25)
     parser.add_argument("--good", type=int, default=200)
-    parser.add_argument("--seed", type=int, default=80_000_000, help="first seed")
+    parser.add_argument("--seed", type=int, default=100_000_000, help="first seed")
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--out", type=Path, default=ROOT / "docs")
     args = parser.parse_args()

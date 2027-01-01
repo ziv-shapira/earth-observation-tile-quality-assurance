@@ -36,6 +36,7 @@ from .rules import (
 )
 from .season import Baseline
 from .shift import check_shift
+from .strips import check_strips
 
 SKIPPABLE = (*PIXEL_RULES, *OTHER_RULES)  # when an earlier rule fails
 
@@ -97,6 +98,8 @@ def _inspect(
         shift, season = (Check(rule, NOT_RUN, "no baseline was given") for rule in ("R8", "R9"))
         used = []
         order = check_band_order(result.samples, result.land, policy.r13.warn_pct)
+        strip, in_strip = check_strips(result.lines, result.clear, policy.r14.warn_pct)
+        result.mask |= (in_strip & result.clear).astype(np.uint8) << MASK_BITS["stripe"]
         if baseline:
             shift, used = check_shift(granule, baseline)
             season, unusual, in_season = baseline.check(granule, result.clear)
@@ -107,7 +110,7 @@ def _inspect(
         return _Tile(granule, name, [files, position, *skipped], grid)
     mask_sha256 = _write_mask(mask_dir / f"{name}_reasons.tif", result, grid)
     return _Tile(
-        granule, name, [files, position, *result.checks, shift, season, order], grid,
+        granule, name, [files, position, *result.checks, shift, season, order, strip], grid,
         result.score, result.content_sha256, mask_sha256, used,
     )  # fmt: skip
 

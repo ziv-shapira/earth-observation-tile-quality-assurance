@@ -20,6 +20,7 @@ from eoqa.bands import check_band_order
 from eoqa.granule import find_granules
 from eoqa.policy import DEFAULT_POLICY, load_policy
 from eoqa.rules import FAIL, WARN, check_pixels
+from eoqa.strips import check_strips
 
 WIDTHS = (2, 5, 20, 100)  # pixels
 TILTS = (0, 10)  # degrees from the tile's columns
@@ -64,7 +65,8 @@ def main(folder: Path, day: str, out: Path) -> None:
         def judge(fault, width, tilt):
             result = check_pixels(copy, policy)
             order = check_band_order(result.samples, result.land, policy.r13.warn_pct)
-            checks = [*result.checks, order]
+            single, _ = check_strips(result.lines, result.clear, policy.r14.warn_pct)
+            checks = [*result.checks, order, single]
             return {
                 "fault": fault, "width": width, "tilt": tilt,
                 "flags": {c.rule: c.status for c in checks if c.status in (WARN, FAIL)},

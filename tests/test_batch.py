@@ -314,9 +314,9 @@ def test_empty_input_is_an_error(tmp_path):
         ("[rules.R3.L30]", "[rules.R3.L31]"),
         ("fail_pct = 90.0", "fail_pct = 3.0"),
         ("cloud_bits = [1]", "cloud_bits = [9]"),
-        ('"R6", "R7", ', '"R6", "R14", '),
+        ('"R6", "R7", ', '"R6", "R15", '),
         ("fail_pct = 60.0", "fail_pct = nan"),
-        ('version = "default-9"', "version = "),
+        ('version = "default-10"', "version = "),
     ],
 )
 def test_invalid_policy_is_refused(tmp_path, old, new):
