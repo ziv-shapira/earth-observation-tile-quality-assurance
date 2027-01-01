@@ -134,6 +134,7 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - R8 checks only the red and near-infrared bands, and often cannot judge cloudy tiles.
 - **R9 only notices large damage.** In copies of two real tiles, it warned when severe planted damage covered 10 to 20% of the land, but never at 5%. It misses most mild loss and anything smaller than about 90 m. Its 10% limit is still a guess.
 - **R13 misses some swaps on real land.** It caught 51 of 60 swaps on four real tiles from the dry area it was designed on, and 14 of 15 on one new tile of French farmland. Every miss involved the second shortwave band. The reason lists every pair that would explain the problem: one or two on these tiles, always including the right one. It cannot judge tiles that are nearly all water, snow or cloud. See the [details](docs/real-tiles.md).
+- **A single strip that is too dark or too bright passes.** All 64 planted in two real tiles did, straight or tilted. Strips of zeros were caught from a width of 5 pixels. See the [strip test](docs/strips.md).
 - R12 misses lost lines that are only one or two pixels wide. It ignores scattered zeros because real tiles have them over dark water, on up to 1.5% of a tile.
 - Percentages cover the whole tile, not an area of interest.
 - There is no review screen, API or webhook yet. `WARN` tiles are reviewed in the HTML report, and decisions are not saved.
@@ -161,6 +162,7 @@ python -m venv .venv
 - `.venv\Scripts\python scripts\evaluate.py` repeats the accuracy test. It takes several minutes.
 - `.venv\Scripts\python scripts\fetch_tiles.py` downloads four real tiles, about 560 MB. With `--earlier` it downloads ten tiles from earlier years, about 540 MB. It needs no account.
 - `.venv\Scripts\python scripts\swap_test.py data\real 2026296` swaps every pair of bands of a real tile in turn and runs R13.
+- `.venv\Scripts\python scripts\strip_test.py data\real 2026296 out\strips` plants single faulty strips in copies of a real tile. It takes about 10 minutes.
 - `.venv\Scripts\python scripts\season_damage.py` plants damage in copies of real tiles and runs R9 on them, and `scripts\shift_test.py` moves copies and runs R8. Neither downloads the French and Italian tiles they were used on. [season.md](docs/season.md#repeat-it) lists them, with the full commands.
 
 ## Licence
