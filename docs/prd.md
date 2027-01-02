@@ -82,6 +82,14 @@ The most severe rule result sets the tile’s status. All thresholds are startin
 - **A rule that cannot run** is recorded as `NOT_RUN` with the reason. If the policy requires it, the tile is at least `WARN`.
 - **The score (0–100)** is the share of usable pixels. It ranks tiles and never sets the status. It is 0 when R1 or R2 fails.
 
+## Second use case: graphics card images
+
+The repository holds a second tool, `gpuqa`, for images drawn by graphics cards. This document covers the satellite tool only; the other one is described in [graphics.md](graphics.md).
+
+- **Shared:** verdicts, policy files, records and the report page, in the package `imageqa`.
+- **Separate:** rules, limits and commands. Each tool has its own policy file, and neither uses the other's code.
+- **Condition:** changes for one tool must not alter the other's verdicts.
+
 ## Success metrics
 
 The MVP succeeds if it meets every target on a held-out set of 600 labelled tiles, 200 of them defective.

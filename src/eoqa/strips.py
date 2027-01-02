@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from .rules import NOT_RUN, PASS, WARN, Check
+from imageqa.checks import NOT_RUN, PASS, WARN, Check
 
 MAX_TILT = math.tan(math.radians(15))  # from the tile's rows or columns
 MAX_STRIP = 256  # pixels from one edge to the other

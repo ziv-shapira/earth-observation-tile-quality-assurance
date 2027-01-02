@@ -6,21 +6,14 @@ Exit codes of check: 0 no tile failed, 1 at least one failed, 2 could not run.
 import argparse
 import sys
 import webbrowser
-from itertools import count
 from pathlib import Path
+
+from imageqa.files import unused_folder
 
 from .batch import BatchError, run_batch
 from .policy import DEFAULT_POLICY, PolicyError, load_policy
 from .report import RULE_NAMES
 from .synth import write_sample_batch, write_simulated_tiles
-
-
-def _unused(folder: Path) -> Path:
-    """The folder itself if it is new or empty, otherwise folder-2, folder-3 and so on."""
-    for number in count(1):
-        candidate = folder if number == 1 else folder.with_name(f"{folder.name}-{number}")
-        if not candidate.exists() or (candidate.is_dir() and not any(candidate.iterdir())):
-            return candidate
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -61,7 +54,7 @@ def _check(source: Path, out: Path, policy: Path, baseline: Path | None = None) 
 
 
 def _demo(open_report: bool) -> int:
-    folder = _unused(Path("out") / "demo")
+    folder = unused_folder(Path("out") / "demo")
     print("Making six simulated tiles. Four are bad on purpose.")
     write_sample_batch(folder / "tiles")
     if _check(folder / "tiles", folder / "results", DEFAULT_POLICY) == 2:
@@ -77,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "demo":
         return _demo(open_report=not args.no_open)
     if args.command == "check":
-        out = args.out or _unused(Path("out") / args.source.resolve().name)
+        out = args.out or unused_folder(Path("out") / args.source.resolve().name)
         return _check(args.source, out, args.policy, args.baseline)
     if args.command == "sample":
         write_sample_batch(args.folder)

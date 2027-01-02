@@ -11,7 +11,6 @@ from eoqa.cli import main
 from eoqa.granule import utm_zone
 from eoqa.policy import DEFAULT_POLICY as POLICY
 from eoqa.policy import PolicyError, load_policy
-from eoqa.rules import FAIL, NOT_RUN, PASS, WARN, Check, decide
 from eoqa.synth import (
     BANDS,
     L30_BANDS,
@@ -20,6 +19,7 @@ from eoqa.synth import (
     write_sample_batch,
     write_simulated_tiles,
 )
+from imageqa.checks import FAIL, NOT_RUN, PASS, WARN, Check, decide
 
 GID = granule_id()
 
