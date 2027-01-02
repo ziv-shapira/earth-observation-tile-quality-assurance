@@ -1,7 +1,5 @@
 """Run every rule over a batch and write records, masks, the summary and the report."""
 
-import hashlib
-import json
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -13,36 +11,29 @@ from rasterio.errors import RasterioError
 from rasterio.transform import array_bounds
 from rasterio.warp import transform_geom
 
+from imageqa.checks import FAIL, NOT_RUN, PASS, WARN, Check, decide, reasons_for
+from imageqa.files import BatchError, check_folders, sha256, write_json
+
 from . import RULES_VERSION
 from .bands import check_band_order
 from .granule import Granule, find_granules
 from .policy import Policy
 from .report import write_report
 from .rules import (
-    FAIL,
     MASK_BITS,
-    NOT_RUN,
     OTHER_RULES,
-    PASS,
     PIXEL_RULES,
-    WARN,
-    Check,
     PixelResult,
     check_duplicates,
     check_files,
     check_grid,
     check_pixels,
-    decide,
 )
 from .season import Baseline
 from .shift import check_shift
 from .strips import check_strips
 
 SKIPPABLE = (*PIXEL_RULES, *OTHER_RULES)  # when an earlier rule fails
-
-
-class BatchError(RuntimeError):
-    """The batch cannot start."""
 
 
 @dataclass
@@ -57,16 +48,11 @@ class _Tile:
     baseline: list[dict] = field(default_factory=list)
 
 
-def _sha256(path: Path) -> str:
-    with open(path, "rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
-
-
 def _hash_inputs(granule: Granule) -> dict:
     hashes = {}
     for layer, path in sorted(granule.layers.items()):
         try:
-            hashes[layer] = {"file": path.name, "sha256": _sha256(path)}
+            hashes[layer] = {"file": path.name, "sha256": sha256(path)}
         except OSError as exc:
             hashes[layer] = {"file": path.name, "sha256": None, "error": str(exc)}
     return hashes
@@ -79,7 +65,7 @@ def _write_mask(path: Path, result: PixelResult, grid: tuple) -> str:
         path, "w", crs=crs, transform=transform, compress="deflate", overviews="none", **profile
     ) as dst:
         dst.write(result.mask, 1)
-    return _sha256(path)
+    return sha256(path)
 
 
 def _inspect(
@@ -127,20 +113,13 @@ def _footprint(grid: tuple | None) -> dict | None:
         return None
 
 
-def _write_json(path: Path, value: dict) -> None:
-    path.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-
-
 def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = None) -> dict:
     """Check every granule under source. Returns the batch summary.
 
     baseline is a folder of earlier tiles, for rules R8 and R9.
     """
     source, out = Path(source), Path(out)
-    if not source.is_dir():
-        raise BatchError(f"input folder not found: {source}")
-    if out.exists() and (not out.is_dir() or any(out.iterdir())):
-        raise BatchError(f"output must be a new or empty folder: {out}")
+    check_folders(source, out)
     granules, unrecognised = find_granules(source)
     if not granules:
         raise BatchError(f"no HLS granules found in {source}")
@@ -168,11 +147,7 @@ def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = N
         granule, checks = tile.granule, [*tile.checks, duplicate]
         status = decide(checks, policy.required_rules)
         counts[status] += 1
-        reasons = [c.rule for c in checks if c.status in (WARN, FAIL)]
-        if status != FAIL:  # after a failure, skipped rules are a consequence, not a reason
-            reasons += [
-                c.rule for c in checks if c.status == NOT_RUN and c.rule in policy.required_rules
-            ]
+        reasons = reasons_for(status, checks, policy.required_rules)
         has_mask = tile.mask_sha256 is not None
         record = {
             "granule_id": granule.id,
@@ -198,7 +173,7 @@ def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = N
             },
             "review": None,
         }
-        _write_json(out / "records" / f"{tile.name}.json", record)
+        write_json(out / "records" / f"{tile.name}.json", record)
         reported.append((record, granule))
         features.append({
             "type": "Feature",
@@ -219,6 +194,6 @@ def run_batch(source: Path, out: Path, policy: Policy, baseline: Path | None = N
         "unrecognised_files": [p.relative_to(source).as_posix() for p in unrecognised],
     }
     collection = {"type": "FeatureCollection", "summary": summary, "features": features}
-    _write_json(out / "summary.geojson", collection)
+    write_json(out / "summary.geojson", collection)
     write_report(out, reported, summary, policy)
     return collection

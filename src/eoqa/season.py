@@ -12,9 +12,11 @@ import numpy as np
 import rasterio
 from rasterio.errors import RasterioError
 
+from imageqa.checks import NOT_RUN, PASS, WARN, Check
+
 from .granule import Granule, find_granules, utm_zone
 from .policy import Policy
-from .rules import NOT_RUN, PASS, WARN, Check, any_bit, without_thin_parts
+from .rules import any_bit, without_thin_parts
 
 RED = "B04"  # in both products
 NEAR_INFRARED = {"S30": "B8A", "L30": "B05"}

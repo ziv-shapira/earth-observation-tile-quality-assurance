@@ -11,11 +11,10 @@ import numpy as np
 import rasterio
 from rasterio.errors import RasterioError
 
+from imageqa.checks import FAIL, NOT_RUN, PASS, WARN, Check
+
 from .granule import Granule, utm_zone
 from .policy import Limits, Policy
-
-PASS, WARN, FAIL, NOT_RUN = "PASS", "WARN", "FAIL", "NOT_RUN"
-SEVERITY = {PASS: 0, WARN: 1, FAIL: 2}
 
 PIXEL_RULES = ("R3", "R4", "R5", "R6", "R10", "R11", "R12")
 OTHER_RULES = ("R8", "R9", "R13", "R14")  # in their own files; they read pixels too
@@ -34,19 +33,6 @@ MASK_BITS = {
 STRIPE_SAMPLES = 250  # pixels compared along each line
 STRIPE_MIN_PIXELS = 30  # fewer clear pixels than this say nothing about a line
 STRIPE_AGREEMENT = 0.6  # share of pixels that must change alike at a wide band's edge
-
-
-@dataclass(frozen=True)
-class Check:
-    rule: str
-    status: str
-    detail: str
-    measured_pct: float | None = None
-    warn_pct: float | None = None
-    fail_pct: float | None = None
-    measured_px: float | None = None
-    warn_px: float | None = None
-    fail_px: float | None = None
 
 
 @dataclass
@@ -309,10 +295,3 @@ def check_duplicates(tiles: list[tuple[str, str | None]]) -> list[Check]:
         else:
             checks.append(Check("R7", PASS, "no duplicate in this batch"))
     return checks
-
-
-def decide(checks: list[Check], required_rules: tuple[str, ...]) -> str:
-    """The most severe result wins; a required rule that did not run is at least WARN."""
-    status = max((c.status for c in checks if c.status != NOT_RUN), key=SEVERITY.get, default=WARN)
-    skipped = any(c.status == NOT_RUN and c.rule in required_rules for c in checks)
-    return WARN if status == PASS and skipped else status

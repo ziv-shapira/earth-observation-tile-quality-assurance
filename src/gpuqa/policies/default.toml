@@ -1,0 +1,19 @@
+# Limits for images drawn by graphics cards. See docs/graphics.md for the tests behind them.
+version = "graphics-1"
+
+# If one of these cannot run, the image goes to a person instead of passing.
+required_rules = ["G1", "G2"]
+
+# G2 compares an image with the correct one. A pixel counts as changed if its red, green or blue
+# moved by more than min_change levels out of 255. warn_pct is the share of changed pixels above
+# which a person should look. G2 never fails an image.
+
+# The correct image comes from the same card model and the same driver.
+[rules.G2.same_driver]
+min_change = 2
+warn_pct = 0.1
+
+# It comes from the same model but another driver, which can draw small details differently.
+[rules.G2.other_driver]
+min_change = 8
+warn_pct = 0.1

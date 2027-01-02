@@ -11,9 +11,11 @@ import rasterio
 from rasterio.errors import RasterioError
 from rasterio.windows import Window
 
+from imageqa.checks import FAIL, NOT_RUN, PASS, WARN, Check
+
 from .granule import Granule, utm_zone
 from .policy import Policy
-from .rules import FAIL, NOT_RUN, PASS, WARN, Check, any_bit
+from .rules import any_bit
 from .season import NEAR_INFRARED, RED, Baseline, tile_date
 
 WINDOW = 256  # pixels along each side

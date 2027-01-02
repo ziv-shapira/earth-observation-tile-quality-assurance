@@ -8,7 +8,7 @@ from itertools import combinations
 
 import numpy as np
 
-from .rules import NOT_RUN, PASS, WARN, Check
+from imageqa.checks import NOT_RUN, PASS, WARN, Check
 
 # Positions in the product's list of required bands.
 BLUE, GREEN, RED, NEAR, SHORT, SHORT_2 = range(6)

@@ -118,6 +118,10 @@ Measured on 725 newly simulated tiles, with rules, limits and defects fixed befo
 
 This is not real-world accuracy: the tiles and the mix of defects are artificial. See the [full results and method](docs/accuracy.md).
 
+## Graphics card images
+
+The same repository holds a second, newer tool. `gpuqa` compares images drawn by graphics cards with correct ones, to find faults that people barely notice. It is a first version, not yet tested on faulty hardware. See [how to use it and the test results](docs/graphics.md).
+
 ## Design decisions
 
 - **Fixed rules, not a model.** Every verdict can be traced to a measured value and a limit, and a rerun gives the same answer.
@@ -148,6 +152,14 @@ This is not real-world accuracy: the tiles and the mix of defects are artificial
 - [rio-cogeo](https://pypi.org/project/rio-cogeo/): validates Cloud Optimized GeoTIFF files.
 
 ## Develop
+
+| Package in `src` | Holds |
+| --- | --- |
+| `imageqa` | The shared core: verdicts, policy files, records and the report page |
+| `eoqa` | Satellite tiles |
+| `gpuqa` | Graphics card images |
+
+The core does not know the two tools, and they do not use each other's code. A test checks this.
 
 ```powershell
 git clone https://github.com/ziv-shapira/earth-observation-tile-quality-assurance.git
